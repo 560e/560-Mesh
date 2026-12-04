@@ -15,8 +15,9 @@ tar -czf "../mesh-backup-$(date +%Y%m%d-%H%M%S).tar.gz" config data docker-compo
 备份成功后才继续升级；失败先docker compose start恢复原服务。
 备份包含密码相关数据和密钥，私下保存并限制读取。特别要同时保留Headplane数据库、enrollment-vault.key、network-settings和Headscale数据库；不能只复制一个数据库。
 
-## 使用Docker Hub镜像升级
+## 使用 Docker Hub 镜像升级
 
+1.3.0-dev.1 采用 Headscale 0.29.8。需要固定版本时使用 `zhangxw560/560-mesh:1.3.0-dev.1`。从 1.2.0-dev.2 升级时，保留原项目配置和完整数据备份。
 当前默认镜像为zhangxw560/560-mesh:edge。使用原项目目录，先完成上面的一致性备份；在原YAML中将image改为该完整名称，保留其余参数。使用锚点时改一次，直接设置image时同时修改initialize/platform。
 
 ~~~sh

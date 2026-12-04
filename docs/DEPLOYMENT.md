@@ -6,7 +6,9 @@ Linux x86_64 / amd64，已安装并运行Docker Engine与Docker Compose V2，能
 默认镜像为zhangxw560/560-mesh:edge，Compose会自动拉取，无需Git、源码或本地编译。其他架构尚未完成组合镜像验收。
 公开域名使用HTTPS；DNS、证书和反代由部署者手工准备。应用不配置宿主Nginx、防火墙、FRP或其他服务。
 
-## 1. 下载Compose文件
+## 1. 下载 Compose 文件
+
+离线主机可使用 [1.3.0-dev.1 部署包](https://github.com/560e/560-Mesh/releases/tag/v1.3.0-dev.1)。包内含镜像、独立 Compose 和部署说明。
 
 在新服务器的空项目目录中保存仓库根目录docker-compose.yml。可以在GitHub下载，也可以运行：
 

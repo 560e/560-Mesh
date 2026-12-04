@@ -13,7 +13,7 @@ const text = (path) => readFile(join(path === 'docker-compose.yml' || path.start
 const lock = JSON.parse(await text('sources.lock.json'));
 const sha = (data) => createHash('sha256').update(data).digest('hex');
 assert.equal(sha(await readFile(join(root, 'patches/headplane-560.patch'))), lock.headplane.patchSha256);
-assert.equal(sha(await readFile(join(deployment, 'config/headscale/config.official-v0.29.6.yaml'))), lock.headscale.configSha256);
+assert.equal(sha(await readFile(join(deployment, 'config/headscale/config.official-v' + lock.headscale.version + '.yaml'))), lock.headscale.configSha256);
 const compose = parse(await text('docker-compose.yml'));
 assert.deepEqual(Object.keys(compose.services), ['platform']);
 assert.deepEqual(compose.services.platform.ports, ['127.0.0.1:56005:3000', '127.0.0.1:56201:8080']);

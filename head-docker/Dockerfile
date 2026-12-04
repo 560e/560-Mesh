@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM ghcr.io/juanfont/headscale:0.29.6@sha256:cabe84f0699913dbca9320f0883dca7565dd08df3c5be29edfabbebeff763966 AS headscale-official
+FROM ghcr.io/juanfont/headscale:0.29.8@sha256:f549a444481d7ab0ad8b506a7ee43cadb00001a20fbaec34b56f8ccb136735e0 AS headscale-official
 FROM ghcr.io/tale/headplane:0.8.2@sha256:b053a0a6699d0a67be3f0d9bae8e7dbe35ed67ae8448412adcbad7ea49866faa AS headplane-official
 
 FROM node:24.22.1-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205 AS web-build
@@ -18,7 +18,7 @@ RUN node -e "const fs=require('node:fs'),c=require('node:crypto');if(c.createHas
 COPY --from=headplane-official /app/build/client/hp_ssh.wasm /build/public/hp_ssh.wasm
 COPY --from=headplane-official /app/build/client/wasm_exec.js /build/public/wasm_exec.js
 RUN pnpm install --frozen-lockfile
-ENV HEADPLANE_VERSION=0.8.2-560.6
+ENV HEADPLANE_VERSION=0.8.2-560.7
 RUN pnpm run test:unit && pnpm run typecheck && pnpm run build && pnpm run build:admin && pnpm run build:runtime
 
 # Keep the upstream security-patched runtime, replacing only the web build.
