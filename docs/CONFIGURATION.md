@@ -40,3 +40,38 @@ initialize与platform默认pull_policy为missing；本地没有镜像时自动�
 
 历史离线镜像使用560-headscale-platform:1.2.0-dev.2。内部路径、已有卷与/adminis为兼容保留，不因项目更名迁移数据。
 已交付历史镜像不包含后来仅在源码完成的品牌更新。仓库当前没有承诺公开镜像仓库和自动升级通道。
+
+
+## 后台微信登录
+
+使用管理台账号密码登录，进入「系统设置 → 登录方式 → 微信扫码 SSO 配置」。将页面显示的应用回调地址登记到统一账号中心的 560-Mesh 专用应用。填写签发者、客户端 ID 和密钥、客户端认证方式、微信提供商标识、扫码校验地址和令牌，以及授权管理员 `sub`（每行一个）。核对当前管理台密码后保存，配置即时生效。生产站点使用 HTTPS 和安全 Cookie。
+
+手动配置优先于部署文件。客户端密钥和扫码校验令牌加密保存，重新打开页面时只显示保存状态。备份应同时保留管理台数据库和原部署配置中的 `server.cookie_secret` 或对应密钥文件，以便恢复后解密。保存或恢复部署配置会结束旧的 SSO 会话，账号密码登录仍可使用。
+
+也可在持久化的 `config/headplane/config.yaml` 配置独立的 SSO 客户端。常用回调格式为 `https://你的管理台域名/adminis/oidc/callback`。
+
+```yaml
+oidc:
+  issuer: https://auth.example.com
+  client_id: "<Mesh 专用客户端 ID>"
+  client_secret_path: /etc/headplane/mesh-sso-client-secret
+  token_endpoint_auth_method: client_secret_post
+  wechat:
+    provider: "<Mesh 专用公众号提供方>"
+    admin_subjects:
+      - "<授权管理员 ID Token 的 sub>"
+    resolve_url: https://<私网适配服务>/internal/wechat/resolve
+    resolve_token_path: /etc/headplane/mesh-wechat-resolve-token
+```
+
+密钥文件放在挂载的 Headplane 配置目录中，只授予容器运行用户读取权限。管理员名单填写中心签名 ID Token 的稳定 `sub`。名单内的微信可以扫码验证并绑定现有管理台账号。管理权限沿用绑定账号的角色。
+
+中心端为 Mesh 登记独立机密应用，启用授权码和 S256 PKCE。公众号适配服务需要支持 Mesh 的客户端、回调和专用解析凭据，在本次扫码关注完成后，为对应的 `state` 与 `wx560_` 身份登记短期凭证。Mesh 发送 `provider_hint`、`prompt=login` 和 `mesh_follow=1`；私网接口通过 Bearer 凭据接收 `subject` 和 `scanState`，校验成功返回 `scanVerified: true`。现有创作站专用生产入口应继续服务原应用，Mesh 需要单独登记并联调。
+
+使用账号密码登录后，在「系统设置 → 账号安全」确认当前密码，再扫码绑定已授权的微信。也可从登录页先扫码，首次扫码验证通过后输入已有的管理台账号和密码，绑定并登录。一个微信对应一个管理台账号。升级前已建立的微信登录账号可继续扫码登录。绑定关系保存在管理台数据库 `data/headplane/hp_persist.db`，备份时随该目录一起保留。
+
+关闭密码登录前，先在无痕窗口验证能用绑定的微信进入现有管理台账号，再在「系统设置 → 登录方式」关闭密码登录。切换后，本地密码会话失效，登录入口直接打开 SSO 二维码页。此模式禁止解绑，支持验证当前密码后扫码更换为名单内另一微信。中心不可用时，可在宿主机原部署目录恢复密码入口。
+
+```sh
+docker compose exec -T platform /nodejs/bin/node /app/build/cli/admin.mjs enable-password-login
+```

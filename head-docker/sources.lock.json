@@ -15,7 +15,7 @@
     "archive": "https://codeload.github.com/tale/headplane/tar.gz/05e3ee33f6d3b347013654c69186791347be8bd9",
     "archiveSha256": "b34e4e595cd1aa1bc94a70d791bd2afd91e9c0e1b19347776a8960a76ef9c83f",
     "imageDigest": "sha256:b053a0a6699d0a67be3f0d9bae8e7dbe35ed67ae8448412adcbad7ea49866faa",
-    "patchSha256": "0759ce6ddc71617d1dfa02f032aad674482e67953712a4f855cd14e418b86506"
+    "patchSha256": "e36a59b26e2d3d61c6dd24ea1bfeed5beb7fef134d1d2817c17bc4a0069cd132"
   },
   "buildRuntime": {
     "image": "node:24.22.1-bookworm-slim",

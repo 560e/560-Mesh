@@ -8,7 +8,7 @@ Linux x86_64 / amd64，已安装并运行Docker Engine与Docker Compose V2，能
 
 ## 1. 下载 Compose 文件
 
-离线主机可使用 [1.3.0-dev.1 部署包](https://github.com/560e/560-Mesh/releases/tag/v1.3.0-dev.1)。包内含镜像、独立 Compose 和部署说明。
+离线主机可使用 [1.3.0-dev.3 部署包](https://github.com/560e/560-Mesh/releases/tag/v1.3.0-dev.3)。包内含镜像、独立 Compose 和部署说明。
 
 在新服务器的空项目目录中保存仓库根目录docker-compose.yml。可以在GitHub下载，也可以运行：
 

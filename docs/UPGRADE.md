@@ -28,6 +28,47 @@ docker compose ps -a
 
 历史模板若pull_policy为never，可改为missing以允许下载。edge为可更新标签，更新前应备份；普通用户不需要源码构建。Docker Hub中存在的固定版本/摘要也可作为image。
 
+## 自动检查并更新 Headscale
+
+管理台的「系统设置 → 版本更新」会显示当前运行版本与官方最新稳定版。自动应用升级由宿主机上的 [upgrade-headscale.py](../head-docker/scripts/upgrade-headscale.py) 执行，适用于使用镜像锚点的双服务部署。将脚本复制到原 Compose 目录，从该目录运行。
+
+```sh
+python3 upgrade-headscale.py
+python3 upgrade-headscale.py --apply
+```
+
+第一条命令只检查版本。第二条命令在候选 560-Mesh 镜像包含最新稳定版时自动更新；默认检查 `zhangxw560/560-mesh:edge`，也可用 `--image` 指定可信发布镜像。部署继续使用单个业务镜像，并将两个服务锁定到同一个镜像摘要。
+
+如果同时更新 560-Mesh 管理台，而新镜像仍带相同的 Headscale 版本，使用 `--mesh` 并指定已发布的标签：
+
+```sh
+python3 upgrade-headscale.py --apply --mesh --image zhangxw560/560-mesh:edge
+```
+
+自动应用支持同一主版本及相邻次版本。候选镜像未发布时保留当前版本。脚本停服备份，等待容器健康并核对运行版本；升级失败时使用原镜像与备份回退。备份写入当前运维用户的私有 `~/.560-mesh-backups`。先在测试部署验证，再在维护窗口执行，也可在宿主机定时任务中调用同一个脚本。
+
+## 老服务器启用客户端在线升级
+
+设备卡片可在 Headscale 0.29.8 的单容器 SQLite 部署中显示已上报的客户端版本。控制台发起客户端升级需要含此功能的 560-Mesh 镜像和提供原生升级接口的 Headscale 0.30 或以上版本。0.29.8 不提供该接口。正式版上线情况见 [Headscale 发布页](https://github.com/juanfont/headscale/releases)。
+
+1. 到服务器原有的 560-Mesh 部署目录确认运行版本和项目状态。
+
+   ```sh
+   docker compose ps -a
+   docker compose exec -T platform /usr/local/bin/headscale version
+   ```
+
+2. 配套镜像发布后，把 [升级脚本](../head-docker/scripts/upgrade-headscale.py) 放在该目录，依次运行检查和应用。脚本在确认版本匹配后停服备份，再启动并验证新镜像。跨多个 Headscale 次版本时，先按[官方升级说明](https://headscale.net/stable/setup/upgrade/)逐级升级，使用每一级最新的补丁版。
+
+   ```sh
+   python3 upgrade-headscale.py
+   python3 upgrade-headscale.py --apply
+   ```
+
+3. 升级后打开原管理地址，先确认原有设备、路由和数据都在，再找一台支持客户端自更新的在线测试设备。在设备上执行 `tailscale set --auto-update`，随后在「设备工作台 → 设备详情」点「升级客户端」。等到设备回报新版本，再安排网关或出口节点升级。见 [Headscale 客户端更新说明](https://github.com/juanfont/headscale/blob/main/docs/about/clients.md#update-clients)。
+
+配套镜像发布前，支持自更新的客户端可以在本机执行 `tailscale update`。由系统软件包、应用商店或 Docker 管理的客户端，按对应安装渠道升级。见 [Tailscale 客户端更新说明](https://tailscale.com/docs/features/client/update)。
+
 ## 开发者从源码升级
 
 1. 将新源码拉取/克隆到临时开发目录，检查版本与迁移说明，显式构建一个新标签，例如560-mesh:next。不要覆盖仍供回退的旧标签。
@@ -36,7 +77,7 @@ docker compose ps -a
 4. 在原部署目录运行docker compose up -d，检查ps -a和logs。
 5. 访问原HTTPS域名/adminis/并测试设备、策略、密钥、DNS与路由。
 
-新源码的默认用户隔离会作用于未作互通设置且使用默认全允许策略的安装。自定义/文件策略及明确保存的选择会保留。跨用户互通需求应到“用户与互通”检查，而不是关闭所有访问控制。
+默认的用户设备隔离与私有子网访问规则只在无 Headscale 用户和设备、未保存互通设置且使用默认全允许策略的安装上初始化。已有用户或设备、自定义策略、文件策略及明确保存的选择会保留。
 数据库与覆盖配置的具体变更应以相应发布说明为准，升级前在测试环境验证。
 
 ## 已持有历史离线包

@@ -18,7 +18,7 @@ RUN node -e "const fs=require('node:fs'),c=require('node:crypto');if(c.createHas
 COPY --from=headplane-official /app/build/client/hp_ssh.wasm /build/public/hp_ssh.wasm
 COPY --from=headplane-official /app/build/client/wasm_exec.js /build/public/wasm_exec.js
 RUN pnpm install --frozen-lockfile
-ENV HEADPLANE_VERSION=0.8.2-560.7
+ENV HEADPLANE_VERSION=0.8.2-560.9
 RUN pnpm run test:unit && pnpm run typecheck && pnpm run build && pnpm run build:admin && pnpm run build:runtime
 
 # Keep the upstream security-patched runtime, replacing only the web build.

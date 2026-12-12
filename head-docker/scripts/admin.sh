@@ -19,8 +19,8 @@ case "${1:-}" in
         printf '%s' "$ADMIN_PASSWORD" | docker compose exec -T platform /nodejs/bin/node /app/build/cli/admin.mjs "$1" "$2"
         unset ADMIN_PASSWORD ADMIN_CONFIRM
         ;;
-    list|disable)
+    list|disable|enable-password-login)
         docker compose exec -T platform /nodejs/bin/node /app/build/cli/admin.mjs "$@"
         ;;
-    *) echo 'Usage: sh scripts/admin.sh create|reset|disable <username>, or list' >&2; exit 2 ;;
+    *) echo 'Usage: sh scripts/admin.sh create|reset|disable <username>, or list|enable-password-login' >&2; exit 2 ;;
 esac
