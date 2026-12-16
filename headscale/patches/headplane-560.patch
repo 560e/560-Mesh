@@ -1,5 +1,5 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 84c9fcb..985205e 100644
+index 84c9fcb..ec881f1 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
 @@ -1,5 +1,51 @@
@@ -7,7 +7,7 @@ index 84c9fcb..985205e 100644
  
 +## Changes
 +
-+- 设备工作台支持中文设备别名。卡片优先显示别名，详情同时展示别名与设备名称。
++- 设备工作台支持中文设备别名。卡片和列表优先显示别名，详情同时展示别名与设备名称。
 +- 点击设备卡片主体可打开详情，点击复制图标可复制组网 IP。
 +
 +- 新安装默认允许个人和标签设备访问已批准的 IPv4 私有子网，并保留用户设备隔离。升级保留现有访问策略。
@@ -9693,10 +9693,10 @@ index 0000000..7051785
 +}
 diff --git a/app/routes/machines/components/machine-card.tsx b/app/routes/machines/components/machine-card.tsx
 new file mode 100644
-index 0000000..034cc9d
+index 0000000..de1ebf2
 --- /dev/null
 +++ b/app/routes/machines/components/machine-card.tsx
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,137 @@
 +import { Copy, Monitor } from "lucide-react";
 +import { type ComponentProps, type PointerEvent, useRef } from "react";
 +import { Link, useSearchParams } from "react-router";
@@ -9704,6 +9704,7 @@ index 0000000..034cc9d
 +import { Badge } from "~/components/ui/badge";
 +import { Button } from "~/components/ui/button";
 +import { Card, CardContent, CardFooter, CardHeader } from "~/components/ui/card";
++import cn from "~/utils/cn";
 +import { copyToClipboard } from "~/utils/copy";
 +import { isDeviceOnline } from "~/utils/device-groups";
 +import { getOSInfo } from "~/utils/host-info";
@@ -9714,6 +9715,7 @@ index 0000000..034cc9d
 +import MenuOptions from "./menu";
 +type Props = Omit<ComponentProps<typeof MenuOptions>, "compact" | "isFullButton"> & {
 +  isAgent?: boolean;
++  view: "cards" | "list";
 +};
 +
 +function reflectPointer(event: PointerEvent<HTMLDivElement>) {
@@ -9731,8 +9733,7 @@ index 0000000..034cc9d
 +  card.style.setProperty("--foil-tilt-x", `${(0.5 - y) * 4}deg`);
 +  card.style.setProperty("--foil-tilt-y", `${(x - 0.5) * 5}deg`);
 +}
-+export default function MachineCard(props: Props) {
-+  const { node, isAgent } = props;
++export default function MachineCard({ node, isAgent, view, ...menuProps }: Props) {
 +  const displayName = node.alias ?? node.givenName;
 +  const [searchParams] = useSearchParams();
 +  const detailLink = useRef<HTMLAnchorElement>(null);
@@ -9740,7 +9741,11 @@ index 0000000..034cc9d
 +  detailSearch.set("device", node.id);
 +  return (
 +    <Card
-+      className="device-card gap-1.5 p-2.5! ring-0"
++      role="listitem"
++      className={cn(
++        "device-card gap-1.5 p-2.5! ring-0",
++        view === "list" && "device-list-row grid items-center",
++      )}
 +      data-online={isDeviceOnline(node)}
 +      onPointerMove={reflectPointer}
 +    >
@@ -9755,18 +9760,22 @@ index 0000000..034cc9d
 +        <span className="device-card-icon" aria-hidden="true">
 +          <Monitor className="size-4" strokeWidth={1.5} />
 +        </span>
-+        <div className="min-w-0 flex-1" title={displayName}>
++        <div
++          className="min-w-0 flex-1"
++          title={node.alias ? displayName + " · " + node.givenName : displayName}
++        >
 +          <p className="device-name">{displayName}</p>
 +          <p className="device-card-os truncate">
++            {node.alias && <>{node.givenName} · </>}
 +            {node.hostInfo && `${getOSInfo(node.hostInfo)} · `}
 +            {node.clientVersion ? `客户端 ${node.clientVersion}` : "客户端版本未采集"}
 +          </p>
 +        </div>
 +        <div className="pointer-events-none relative z-2 [&_button]:pointer-events-auto">
-+          <MenuOptions {...props} compact />
++          <MenuOptions {...menuProps} node={node} compact />
 +        </div>
 +      </CardHeader>
-+      <CardContent className="p-0">
++      <CardContent className="min-w-0 p-0">
 +        <div className="device-address">
 +          <span>{node.ipAddresses[0] ?? "暂无地址"}</span>
 +          {node.ipAddresses[0] && (
@@ -9800,7 +9809,12 @@ index 0000000..034cc9d
 +          ))}
 +        </div>
 +      </CardContent>
-+      <CardFooter className="device-card-footer mt-auto bg-transparent px-0 pt-1.5 pb-0">
++      <CardFooter
++        className={cn(
++          "device-card-footer bg-transparent px-0 pb-0",
++          view === "cards" ? "mt-auto pt-1.5" : "pt-0",
++        )}
++      >
 +        <span className="inline-flex min-w-0 items-center gap-1.5 text-xs">
 +          <span
 +            className="connection-dot"
@@ -9815,7 +9829,7 @@ index 0000000..034cc9d
 +            <span suppressHydrationWarning>离线 · {formatTimeDelta(new Date(node.lastSeen))}</span>
 +          )}
 +        </span>
-+        <span className="shrink-0 text-xs">设备详情</span>
++        {view === "cards" && <span className="shrink-0 text-xs">设备详情</span>}
 +      </CardFooter>
 +    </Card>
 +  );
@@ -11637,12 +11651,12 @@ index 5305ef6..9163f12 100644
 -  return "—";
 -}
 diff --git a/app/routes/machines/overview.tsx b/app/routes/machines/overview.tsx
-index 3850c2a..1719a62 100644
+index 3850c2a..772533b 100644
 --- a/app/routes/machines/overview.tsx
 +++ b/app/routes/machines/overview.tsx
-@@ -1,25 +1,35 @@
+@@ -1,25 +1,36 @@
 -import { ChevronDown, ChevronUp, Info, X } from "lucide-react";
-+import { Monitor, Plus, ChevronDown, X } from "lucide-react";
++import { ChevronDown, LayoutGrid, List, Monitor, Plus, X } from "lucide-react";
  import { useMemo, useState } from "react";
  import { useSearchParams } from "react-router";
  
@@ -11658,6 +11672,7 @@ index 3850c2a..1719a62 100644
 +  EmptyMedia,
 +  EmptyTitle,
 +} from "~/components/ui/empty";
++import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
  import {
    agentsContext,
    appConfigContext,
@@ -11679,7 +11694,7 @@ index 3850c2a..1719a62 100644
  import {
    extractTagOwnerTags,
    mapNodes,
-@@ -28,8 +38,9 @@ import {
+@@ -28,8 +39,9 @@ import {
  } from "~/utils/node-info";
  
  import type { Route } from "./+types/overview";
@@ -11690,7 +11705,7 @@ index 3850c2a..1719a62 100644
  import NewMachine from "./dialogs/new";
  import { useMachineFilterParams } from "./hooks/use-machine-filter-params";
  import { machineAction } from "./machine-actions";
-@@ -46,9 +57,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
+@@ -46,9 +58,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
    const principal = await auth.require(request);
  
    if (!auth.can(principal, Capabilities.read_machines)) {
@@ -11701,7 +11716,7 @@ index 3850c2a..1719a62 100644
    }
  
    const writablePermission = auth.can(principal, Capabilities.write_machines);
-@@ -64,18 +73,35 @@ export async function loader({ request, context }: Route.LoaderArgs) {
+@@ -64,18 +74,35 @@ export async function loader({ request, context }: Route.LoaderArgs) {
    const magic = headscaleConfig.getMagicDNSBaseDomain();
  
    const agents = agentsFeature.state === "enabled" ? agentsFeature.value : undefined;
@@ -11739,7 +11754,7 @@ index 3850c2a..1719a62 100644
      agent: agentSync
        ? {
            syncedAt: agentSync.syncedAt?.toISOString() ?? null,
-@@ -95,6 +121,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
+@@ -95,6 +122,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
      server: config.headscale.url,
      supportsNodeOwnerChange: supportsNodeOwnerChange,
      supportsDisablingKeyExpiry: supportsDisablingKeyExpiry,
@@ -11747,7 +11762,7 @@ index 3850c2a..1719a62 100644
      users,
      writable: writablePermission,
    };
-@@ -102,11 +129,9 @@ export async function loader({ request, context }: Route.LoaderArgs) {
+@@ -102,11 +130,9 @@ export async function loader({ request, context }: Route.LoaderArgs) {
  
  export const action = machineAction;
  
@@ -11761,7 +11776,7 @@ index 3850c2a..1719a62 100644
    expired: (n) => n.expired,
  };
  
-@@ -118,11 +143,23 @@ const ROUTE_MATCH: Record<string, (n: PopulatedNode) => boolean> = {
+@@ -118,11 +144,24 @@ const ROUTE_MATCH: Record<string, (n: PopulatedNode) => boolean> = {
  };
  
  export default function Page({ loaderData }: Route.ComponentProps) {
@@ -11771,6 +11786,7 @@ index 3850c2a..1719a62 100644
 -  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
  
    const searchQuery = searchParams.get("q") ?? "";
++  const view = searchParams.get("view") === "list" ? "list" : "cards";
 +  const deviceId = searchParams.get("device");
 +  const selectedNode = loaderData.populatedNodes.find((node) => node.id === deviceId);
 +
@@ -11787,7 +11803,7 @@ index 3850c2a..1719a62 100644
    const { filterUser, filterTag, filterStatus, filterRoute, hasActiveFilters } =
      useMachineFilterParams();
  
-@@ -144,341 +181,257 @@ export default function Page({ loaderData }: Route.ComponentProps) {
+@@ -144,341 +183,286 @@ export default function Page({ loaderData }: Route.ComponentProps) {
      });
    };
  
@@ -12053,7 +12069,7 @@ index 3850c2a..1719a62 100644
 +              labelHidden
 +              maxLength={100}
 +              onChange={setSearchQuery}
-+              placeholder="搜索设备、用户或 IP 地址…"
++              placeholder="搜索名称、别名、用户或 IP 地址…"
 +              value={searchQuery}
 +            />
 +            {searchQuery && (
@@ -12085,6 +12101,34 @@ index 3850c2a..1719a62 100644
 +          <div className="inventory-filters">
 +            <MachineFilters users={loaderData.users} populatedNodes={loaderData.populatedNodes} />
 +          </div>
++          <ToggleGroup
++            aria-label="设备显示方式"
++            className="border-border ms-auto border p-0.5"
++            size="sm"
++            spacing={0}
++            value={[view]}
++            onValueChange={([nextView]) => {
++              if (nextView !== "list" && nextView !== "cards") return;
++              setSearchParams(
++                (previous) => {
++                  const next = new URLSearchParams(previous);
++                  if (nextView === "list") next.set("view", "list");
++                  else next.delete("view");
++                  return next;
++                },
++                { preventScrollReset: true },
++              );
++            }}
++          >
++            <ToggleGroupItem value="cards">
++              <LayoutGrid data-icon="inline-start" />
++              卡片
++            </ToggleGroupItem>
++            <ToggleGroupItem value="list">
++              <List data-icon="inline-start" />
++              列表
++            </ToggleGroupItem>
++          </ToggleGroup>
 +        </div>
 +        {(searchQuery || hasActiveFilters) && (
 +          <p className="inventory-feedback" aria-live="polite">
@@ -12197,7 +12241,7 @@ index 3850c2a..1719a62 100644
 +                      )}
 +                    </div>
 +                    {!collapsed.has(groupKey) && (
-+                      <div className="device-card-grid">
++                      <div className="device-card-grid" data-device-view={view} role="list">
 +                        {group.nodes.map((node) => (
 +                          <MachineCard
 +                            existingTags={loaderData.existingTags}
@@ -12215,6 +12259,7 @@ index 3850c2a..1719a62 100644
 +                            key={node.id}
 +                            magic={loaderData.magic}
 +                            node={node}
++                            view={view}
 +                            users={loaderData.users}
 +                            supportsNodeOwnerChange={loaderData.supportsNodeOwnerChange}
 +                            supportsDisablingKeyExpiry={loaderData.supportsDisablingKeyExpiry}
@@ -21512,7 +21557,7 @@ index 0000000..26adab5
 +  );
 +}
 diff --git a/app/tailwind.css b/app/tailwind.css
-index fcafb77..beca286 100644
+index fcafb77..61addfb 100644
 --- a/app/tailwind.css
 +++ b/app/tailwind.css
 @@ -1,6 +1,8 @@
@@ -21587,7 +21632,7 @@ index fcafb77..beca286 100644
      --cm-fg: var(--color-mist-100);
      --cm-caret: var(--color-mist-100);
      --cm-selection: var(--color-indigo-900);
-@@ -184,112 +187,963 @@ body {
+@@ -184,112 +187,975 @@ body {
    height: 100%;
  }
  
@@ -22049,8 +22094,7 @@ index fcafb77..beca286 100644
 +    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90;
 +  }
 +  .surface-action:focus-visible { outline-color: var(--mesh-accent); }
- 
--  &[data-behind] {
++
 +  .metric-strip {
 +    display: grid;
 +    grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -22093,7 +22137,8 @@ index fcafb77..beca286 100644
 +  }
 +  .connection-dot[data-status="online"] { background: var(--success-foreground); }
 +  .connection-dot[data-status="expired"] { background: var(--warning-foreground); }
-+
+ 
+-  &[data-behind] {
 +  /* Layout refinement informed by Unslop by Damir Sokolovsky, CC BY 4.0. */
 +  .relay-address-row {
 +    display: grid;
@@ -22199,6 +22244,18 @@ index fcafb77..beca286 100644
 +    gap: 10px;
 +    padding-block-start: 4px;
 +  }
++  .device-card-grid[data-device-view="list"] {
++    grid-template-columns: minmax(0, 1fr);
++    gap: 6px;
++    container-type: inline-size;
++  }
++  .device-list-row { grid-template-columns: minmax(0, 1fr) auto; }
++  .device-list-row > [data-slot="card-header"] { grid-column: 1 / -1; min-width: 0; }
++  .device-list-row .device-card-footer { border-top: 0; }
++  @container (min-width: 34rem) {
++    .device-list-row { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(5rem, auto); column-gap: 12px; }
++    .device-list-row > [data-slot="card-header"] { grid-column: 1; }
++  }
 +  .device-card {
 +    --foil-a: #4bcebc;
 +    --foil-b: #849ffc;
@@ -22288,10 +22345,8 @@ index fcafb77..beca286 100644
 +    @apply flex flex-wrap items-center justify-between gap-x-2 gap-y-1;
 +    border-top: 1px solid var(--mesh-line);
 +    color: var(--mesh-muted);
-   }
- 
--  &[data-expanded] {
--    opacity: 1;
++  }
++
 +  .settings-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 +  .settings-sidebar { padding: 8px; display: grid; gap: 8px; }
 +  .settings-nav-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
@@ -22404,7 +22459,7 @@ index fcafb77..beca286 100644
 +    background: light-dark(#fafafa, #171717);
 +    color: light-dark(#262626, #f2f2f2);
 +    font-size: .8125rem;
-+  }
+   }
 +  .theme-sample[data-mode="dark"] { color-scheme: dark; }
 +  @media (prefers-color-scheme: dark) {
 +    .theme-sample[data-mode="system"] { color-scheme: dark; }
@@ -22415,7 +22470,7 @@ index fcafb77..beca286 100644
 +    font-weight: 600;
 +    background: light-dark(var(--sample-light), var(--sample-dark));
 +    color: light-dark(#fff, #141414);
-   }
++  }
 +  .detail-attribute {
 +    display: grid;
 +    grid-template-columns: minmax(88px, 36%) minmax(0, 1fr);
@@ -22436,7 +22491,9 @@ index fcafb77..beca286 100644
 +  .editor-options { display: grid; gap: 0; }
 +  .editor-options .settings-option { padding-block: 8px; }
 +  .editor-options .settings-option + .settings-option { border-top: 1px solid var(--border); }
-+
+ 
+-  &[data-expanded] {
+-    opacity: 1;
 +  .access-tabs {
 +    @apply flex gap-1 overflow-auto rounded-lg p-1.5;
 +    background: var(--mesh-surface);
@@ -22445,7 +22502,7 @@ index fcafb77..beca286 100644
 +  .access-tab {
 +    @apply flex min-h-11 flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm whitespace-nowrap;
 +    color: var(--mesh-muted);
-+  }
+   }
 +  .access-tab:hover { background: var(--mesh-subtle); }
 +  .access-tab[aria-selected="true"] { background: var(--mesh-accent-soft); color: var(--mesh-accent); font-weight: 650; }
 +
@@ -31165,6 +31222,56 @@ index 0000000..55f3c3f
 +    close();
 +  }
 +});
+diff --git a/tests/unit/machines/device-views.test.ts b/tests/unit/machines/device-views.test.ts
+new file mode 100644
+index 0000000..e97d437
+--- /dev/null
++++ b/tests/unit/machines/device-views.test.ts
+@@ -0,0 +1,44 @@
++import { createElement } from "react";
++import { renderToStaticMarkup } from "react-dom/server";
++import { createMemoryRouter, RouterProvider } from "react-router";
++import { expect, test } from "vitest";
++
++import Page from "~/routes/machines/overview";
++
++const node = {
++  id: "10",
++  givenName: "onecloud",
++  alias: "北海-玩客云",
++  ipAddresses: ["100.64.0.10"],
++  online: true,
++  expired: false,
++  expiry: null,
++  customRouting: { exitRoutes: [], subnetApprovedRoutes: [], subnetWaitingRoutes: [] },
++};
++
++const props = {
++  loaderData: {
++    populatedNodes: [node],
++    users: [],
++    existingTags: [],
++    writable: true,
++    server: "https://mesh.example.com",
++  },
++} as unknown as Parameters<typeof Page>[0];
++
++test.each(["cards", "list"])(
++  "finds a Chinese alias in the %s view and keeps the machine name",
++  (view) => {
++    const query = new URLSearchParams({ view, q: "北海" });
++    const router = createMemoryRouter(
++      [{ path: "/machines", element: createElement(Page, props) }],
++      {
++        initialEntries: ["/machines?" + query],
++      },
++    );
++    const markup = renderToStaticMarkup(createElement(RouterProvider, { router }));
++    expect(markup).toContain('data-device-view="' + view + '"');
++    expect(markup).toContain("北海-玩客云");
++    expect(markup).toContain("onecloud");
++  },
++);
 diff --git a/tests/unit/network/actions.test.ts b/tests/unit/network/actions.test.ts
 new file mode 100644
 index 0000000..af13c3e
