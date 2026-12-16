@@ -1,12 +1,13 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 84c9fcb..ec881f1 100644
+index 84c9fcb..e644714 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
-@@ -1,5 +1,51 @@
+@@ -1,5 +1,52 @@
  # Next
  
 +## Changes
 +
++- 站点外观可修改管理台侧栏标题与副标题，侧栏底部显示当前 560-Mesh 版本。
 +- 设备工作台支持中文设备别名。卡片和列表优先显示别名，详情同时展示别名与设备名称。
 +- 点击设备卡片主体可打开详情，点击复制图标可复制组网 IP。
 +
@@ -4919,6 +4920,15 @@ index 0000000..0e891cd
 +}
 +
 +export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider };
+diff --git a/app/globals.d.ts b/app/globals.d.ts
+index 51cc670..7fe77d1 100644
+--- a/app/globals.d.ts
++++ b/app/globals.d.ts
+@@ -2,3 +2,4 @@
+ 
+ declare const __PREFIX__: string;
+ declare const __VERSION__: string;
++declare const __MESH_VERSION__: string | null;
 diff --git a/app/hooks/use-form.ts b/app/hooks/use-form.ts
 index d8e57db..eabde27 100644
 --- a/app/hooks/use-form.ts
@@ -4974,7 +4984,7 @@ index d8e57db..eabde27 100644
 +  return "输入格式不正确，请检查后重试。";
 +}
 diff --git a/app/layout/app.tsx b/app/layout/app.tsx
-index 299e9cd..d3c4841 100644
+index 299e9cd..e07d80e 100644
 --- a/app/layout/app.tsx
 +++ b/app/layout/app.tsx
 @@ -1,6 +1,8 @@
@@ -4986,7 +4996,35 @@ index 299e9cd..d3c4841 100644
  import StatusBanner from "~/components/status-banner";
  import {
    appConfigContext,
-@@ -117,29 +119,35 @@ export async function loader({ request, context }: Route.LoaderArgs) {
+@@ -9,6 +11,7 @@ import {
+   headscaleContext,
+   headscaleLiveStoreContext,
+   requestApiContext,
++  siteContext,
+ } from "~/server/context";
+ import { isDataUnauthorizedError } from "~/server/headscale/api/error-client";
+ import { usersResource } from "~/server/headscale/live-store";
+@@ -60,7 +63,10 @@ export async function loader({ request, context }: Route.LoaderArgs) {
+       : { name: principal.displayName, subject: "api_key" };
+ 
+     // MARK: The session should stay valid if Headscale isn't healthy
+-    const isHealthy = await headscale.health();
++    const [isHealthy, brand] = await Promise.all([
++      headscale.health(),
++      context.get(siteContext).consoleBrand(),
++    ]);
+     if (isHealthy) {
+       try {
+         await api.apiKeys.list();
+@@ -102,6 +108,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
+         users: auth.can(principal, Capabilities.read_users),
+       },
+       baseUrl: config.headscale.public_url ?? config.headscale.url,
++      brand,
+       configAvailable: headscaleConfig.readable(),
+       isDebug: config.debug,
+       isHealthy,
+@@ -117,29 +124,41 @@ export async function loader({ request, context }: Route.LoaderArgs) {
  }
  
  export default function AppLayout({ loaderData }: Route.ComponentProps) {
@@ -4999,9 +5037,11 @@ index 299e9cd..d3c4841 100644
 +      </a>
        <Header
          access={loaderData.access}
++        brand={loaderData.brand}
          configAvailable={loaderData.configAvailable}
          user={loaderData.user}
 +        isHealthy={loaderData.isHealthy}
++        meshVersion={__MESH_VERSION__}
        />
 -      <main className="container mt-4 mb-24 overscroll-contain">
 +      <main id="main-content" tabIndex={-1} className="console-main">
@@ -5023,17 +5063,22 @@ index 299e9cd..d3c4841 100644
 +          <Outlet />
 +        </MotionSurface>
        </main>
-       <Footer isDebug={loaderData.isDebug} baseUrl={loaderData.baseUrl} />
+-      <Footer isDebug={loaderData.isDebug} baseUrl={loaderData.baseUrl} />
 -    </>
++      <Footer
++        isDebug={loaderData.isDebug}
++        baseUrl={loaderData.baseUrl}
++        meshVersion={__MESH_VERSION__}
++      />
 +    </div>
    );
  }
  
 diff --git a/app/layout/footer.tsx b/app/layout/footer.tsx
-index 17295f7..fc1a1af 100644
+index 17295f7..7c87353 100644
 --- a/app/layout/footer.tsx
 +++ b/app/layout/footer.tsx
-@@ -1,7 +1,6 @@
+@@ -1,33 +1,24 @@
  import { Eye, EyeOff } from "lucide-react";
  import { useState } from "react";
  
@@ -5041,7 +5086,13 @@ index 17295f7..fc1a1af 100644
  import cn from "~/utils/cn";
  
  export interface FooterProps {
-@@ -13,21 +12,9 @@ export default function Footer({ isDebug, baseUrl }: FooterProps) {
+   isDebug: boolean;
+   baseUrl: string;
++  meshVersion: string | null;
+ }
+ 
+-export default function Footer({ isDebug, baseUrl }: FooterProps) {
++export default function Footer({ isDebug, baseUrl, meshVersion }: FooterProps) {
    const [urlVisible, setUrlVisible] = useState(false);
  
    return (
@@ -5062,11 +5113,14 @@ index 17295f7..fc1a1af 100644
 -        </p>
 +    <footer className={cn("console-footer", "bg-transparent border-t border-(--mesh-line)")}>
 +      <div className="flex flex-col gap-2 py-4 text-(--mesh-muted) sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-+        <p className="min-w-0 text-xs">© 五六零人工智能</p>
++        <div className="min-w-0 text-xs">
++          <p>© 五六零人工智能</p>
++          {meshVersion && <p className="min-[57rem]:hidden">560-Mesh v{meshVersion}</p>}
++        </div>
          <div className="flex min-w-0 items-center gap-2 text-xs">
            {isDebug && (
              <span
-@@ -37,7 +24,7 @@ export default function Footer({ isDebug, baseUrl }: FooterProps) {
+@@ -37,11 +28,11 @@ export default function Footer({ isDebug, baseUrl }: FooterProps) {
                  "dark:bg-amber-900/50 dark:text-amber-300",
                )}
              >
@@ -5075,7 +5129,12 @@ index 17295f7..fc1a1af 100644
              </span>
            )}
            <p className="text-mist-500 dark:text-mist-400">
-@@ -49,7 +36,7 @@ export default function Footer({ isDebug, baseUrl }: FooterProps) {
+-            {__VERSION__} &middot;{" "}
++            Headplane {__VERSION__} &middot;{" "}
+             {urlVisible ? (
+               <code className="break-all">{baseUrl}</code>
+             ) : (
+@@ -49,7 +40,7 @@ export default function Footer({ isDebug, baseUrl }: FooterProps) {
              )}
              <button
                type="button"
@@ -5085,10 +5144,10 @@ index 17295f7..fc1a1af 100644
                  "ml-1 inline-flex align-middle rounded-xs p-0.5",
                  "text-mist-400 hover:text-mist-600",
 diff --git a/app/layout/header.tsx b/app/layout/header.tsx
-index ccbabca..9a6398b 100644
+index ccbabca..3115b12 100644
 --- a/app/layout/header.tsx
 +++ b/app/layout/header.tsx
-@@ -1,230 +1,175 @@
+@@ -1,230 +1,192 @@
 +import { Check, ChevronDown, Download, Globe, LogOut, Monitor, Moon, Sun } from "lucide-react";
  import {
 -  Check,
@@ -5128,9 +5187,10 @@ index ccbabca..9a6398b 100644
 +import logo560 from "~/logo/560.svg";
  import cn from "~/utils/cn";
  import type { ColorScheme } from "~/utils/color-scheme";
- 
-+import { consoleNavigation, type ConsoleAccess } from "./navigation";
++import type { ConsoleBrand } from "~/utils/site-settings";
 +
++import { consoleNavigation, type ConsoleAccess } from "./navigation";
+ 
  export interface HeaderProps {
 -  user: {
 -    subject: string;
@@ -5149,8 +5209,10 @@ index ccbabca..9a6398b 100644
 -  };
 +  user: { subject: string; name: string; email?: string; username?: string; picture?: string };
 +  access: ConsoleAccess;
++  brand: ConsoleBrand;
    configAvailable: boolean;
 +  isHealthy: boolean;
++  meshVersion: string | null;
  }
  
 -const tabs = [
@@ -5177,7 +5239,14 @@ index ccbabca..9a6398b 100644
  }>;
  
 -export default function Header({ user, access, configAvailable }: HeaderProps) {
-+export default function Header({ user, access, configAvailable, isHealthy }: HeaderProps) {
++export default function Header({
++  user,
++  access,
++  brand,
++  configAvailable,
++  isHealthy,
++  meshVersion,
++}: HeaderProps) {
    const submit = useSubmit();
 -  const showTabs = access.ui;
 -  const rootRoute = useRoute("root");
@@ -5211,10 +5280,16 @@ index ccbabca..9a6398b 100644
 +    <>
 +      <aside className="console-sidebar">
 +        <Link to="/" className="console-brand">
-+          <img src={logo560} alt="" width="40" height="40" />
-+          <span>
-+            <strong>560-Mesh</strong>
-+            <small>私有组网管理台</small>
++          <img src={logo560} alt="" width="40" height="40" className="shrink-0" />
++          <span className="min-w-0">
++            <strong className="truncate" title={brand.title}>
++              {brand.title}
++            </strong>
++            {brand.subtitle && (
++              <small className="block truncate" title={brand.subtitle}>
++                {brand.subtitle}
++              </small>
++            )}
 +          </span>
 +        </Link>
 +        <nav className="console-nav" aria-label="主导航">
@@ -5240,6 +5315,7 @@ index ccbabca..9a6398b 100644
 +          <div>
 +            <strong>Headscale</strong>
 +            <p>{isHealthy ? "控制服务已连接" : "控制服务连接中断"}</p>
++            {meshVersion && <p className="mt-1">560-Mesh v{meshVersion}</p>}
            </div>
 -          {showTabs && (
 -            <nav className="hidden items-center gap-x-2 overflow-x-auto p-1 text-sm font-medium md:flex">
@@ -5263,7 +5339,7 @@ index ccbabca..9a6398b 100644
 +      </aside>
 +      <header className="console-header">
 +        <div className="console-header-inner">
-+          <RouterLink to="/" className="console-mobile-brand" aria-label="560-Mesh 管理台">
++          <RouterLink to="/" className="console-mobile-brand" aria-label={brand.title}>
 +            <img src={logo560} alt="" width="32" height="32" />
 +          </RouterLink>
 +          <Breadcrumb aria-label="当前位置" className="min-w-0">
@@ -15300,10 +15376,10 @@ index 2f116b7..bdf947d 100644
        </TableList>
 diff --git a/app/routes/settings/site.tsx b/app/routes/settings/site.tsx
 new file mode 100644
-index 0000000..b3b5811
+index 0000000..8ad8bf0
 --- /dev/null
 +++ b/app/routes/settings/site.tsx
-@@ -0,0 +1,221 @@
+@@ -0,0 +1,272 @@
 +import { Moon, Sun, Monitor, Save, RotateCcw } from "lucide-react";
 +import { useEffect, useState, type CSSProperties } from "react";
 +import { data, useFetcher } from "react-router";
@@ -15312,6 +15388,14 @@ index 0000000..b3b5811
 +import Input from "~/components/input";
 +import PageError from "~/components/page-error";
 +import { Card } from "~/components/ui/card";
++import {
++  Field,
++  FieldContent,
++  FieldDescription,
++  FieldGroup,
++  FieldLabel,
++} from "~/components/ui/field";
++import { Input as ShadcnInput } from "~/components/ui/input";
 +import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 +import { siteContext, authContext } from "~/server/context";
 +import { NetworkSettingsError } from "~/server/network/error";
@@ -15321,6 +15405,7 @@ index 0000000..b3b5811
 +  DEFAULT_SITE_TITLE,
 +  DEFAULT_THEME,
 +  DEFAULT_THEME_SWATCH,
++  SITE_LABEL_MAX_LENGTH,
 +  SITE_MODES,
 +  isThemeColor,
 +  themeAccent,
@@ -15340,13 +15425,17 @@ index 0000000..b3b5811
 +    const form = await request.clone().formData();
 +    if (form.get("action_id") !== "site_save")
 +      throw new NetworkSettingsError("未知的站点设置操作。");
-+    const appearance =
++    const theme =
 +      form.has("theme_color") || form.has("theme_mode")
 +        ? { color: form.get("theme_color"), mode: form.get("theme_mode") }
 +        : undefined;
++    const brand =
++      form.has("console_title") || form.has("console_subtitle")
++        ? { title: form.get("console_title"), subtitle: form.get("console_subtitle") }
++        : undefined;
 +    const view = await context
 +      .get(siteContext)
-+      .save(request, String(form.get("token") ?? ""), form.get("title"), appearance);
++      .save(request, String(form.get("token") ?? ""), form.get("title"), { theme, brand });
 +    return { view, message: "站点外观已保存。" };
 +  } catch (error) {
 +    if (error instanceof NetworkSettingsError) return data({ error: error.message }, error.status);
@@ -15377,13 +15466,51 @@ index 0000000..b3b5811
 +      <div className="settings-panel-header">
 +        <div>
 +          <h2 className="surface-title">站点外观</h2>
-+          <p className="settings-panel-copy">设置公开首页标题，以及管理台和登录页的默认外观。</p>
++          <p className="settings-panel-copy">设置管理台侧栏标题、公开首页标题和默认主题。</p>
 +        </div>
 +      </div>
 +      <fetcher.Form method="post">
 +        <input type="hidden" name="action_id" value="site_save" />
 +        <input type="hidden" name="token" value={view.token} />
 +        <fieldset disabled={!writable || pending}>
++          <section className="settings-group" aria-labelledby="console-brand-heading">
++            <h3 className="settings-group-title" id="console-brand-heading">
++              管理台侧栏
++            </h3>
++            <FieldGroup className="grid grid-cols-1 gap-3 md:grid-cols-2" key={view.token}>
++              <Field>
++                <FieldLabel htmlFor="console-title">标题</FieldLabel>
++                <FieldContent>
++                  <ShadcnInput
++                    id="console-title"
++                    name="console_title"
++                    defaultValue={view.brand.title}
++                    required
++                    maxLength={SITE_LABEL_MAX_LENGTH * 2}
++                    aria-describedby="console-title-help"
++                  />
++                  <FieldDescription id="console-title-help">
++                    显示在侧栏左上角，最多 {SITE_LABEL_MAX_LENGTH} 个字符。
++                  </FieldDescription>
++                </FieldContent>
++              </Field>
++              <Field>
++                <FieldLabel htmlFor="console-subtitle">副标题</FieldLabel>
++                <FieldContent>
++                  <ShadcnInput
++                    id="console-subtitle"
++                    name="console_subtitle"
++                    defaultValue={view.brand.subtitle}
++                    maxLength={SITE_LABEL_MAX_LENGTH * 2}
++                    aria-describedby="console-subtitle-help"
++                  />
++                  <FieldDescription id="console-subtitle-help">
++                    最多 {SITE_LABEL_MAX_LENGTH} 个字符。留空可隐藏副标题。
++                  </FieldDescription>
++                </FieldContent>
++              </Field>
++            </FieldGroup>
++          </section>
 +          <div className="settings-group">
 +            <h3 className="settings-group-title">公开首页</h3>
 +            <div className="editor-field-grid">
@@ -15498,7 +15625,7 @@ index 0000000..b3b5811
 +            <Button type="button" onClick={() => setTitle(DEFAULT_SITE_TITLE)}>
 +              <span className="inline-flex items-center gap-2">
 +                <RotateCcw className="size-4" />
-+                恢复默认标题
++                恢复公开首页默认标题
 +              </span>
 +            </Button>
 +          </div>
@@ -20123,19 +20250,22 @@ index 0000000..ac63710
 +export type SharingService = ReturnType<typeof createSharingService>;
 diff --git a/app/server/network/site.ts b/app/server/network/site.ts
 new file mode 100644
-index 0000000..be4e03e
+index 0000000..73c8e66
 --- /dev/null
 +++ b/app/server/network/site.ts
-@@ -0,0 +1,86 @@
+@@ -0,0 +1,102 @@
 +import { randomUUID } from "node:crypto";
 +
 +import {
++  DEFAULT_CONSOLE_BRAND,
 +  DEFAULT_SITE_TITLE,
 +  DEFAULT_THEME,
++  normalizeConsoleBrand,
 +  normalizeSiteTitle,
 +  normalizeThemeColor,
 +  normalizeThemeMode,
 +  readSiteSettings,
++  type ConsoleBrand,
 +  type SiteTheme,
 +} from "~/utils/site-settings";
 +
@@ -20161,6 +20291,7 @@ index 0000000..be4e03e
 +      return {
 +        title: settings?.title ?? DEFAULT_SITE_TITLE,
 +        theme: settings?.theme ?? DEFAULT_THEME,
++        brand: settings?.brand ?? DEFAULT_CONSOLE_BRAND,
 +        token: settings?.revision ?? "initial",
 +      };
 +    } catch {
@@ -20174,6 +20305,12 @@ index 0000000..be4e03e
 +        () => DEFAULT_THEME,
 +      );
 +    },
++    async consoleBrand() {
++      return snapshot().then(
++        ({ brand }) => brand,
++        () => DEFAULT_CONSOLE_BRAND,
++      );
++    },
 +    async view(request: Request) {
 +      await access(request);
 +      return store.serial(snapshot);
@@ -20182,21 +20319,26 @@ index 0000000..be4e03e
 +      request: Request,
 +      token: string,
 +      input: unknown,
-+      appearance?: { color: unknown; mode: unknown },
++      options?: {
++        theme?: { color: unknown; mode: unknown };
++        brand?: { title: unknown; subtitle: unknown };
++      },
 +    ) {
 +      await access(request, true);
 +      let title: string;
 +      let theme: SiteTheme | undefined;
++      let brand: ConsoleBrand | undefined;
 +      try {
 +        title = normalizeSiteTitle(input);
-+        if (appearance) {
++        if (options?.theme) {
 +          theme = {
-+            color: normalizeThemeColor(appearance.color),
-+            mode: normalizeThemeMode(appearance.mode),
++            color: normalizeThemeColor(options.theme.color),
++            mode: normalizeThemeMode(options.theme.mode),
 +          };
 +        }
++        if (options?.brand) brand = normalizeConsoleBrand(options.brand);
 +      } catch (error) {
-+        throw new NetworkSettingsError(error instanceof Error ? error.message : "站点标题无效。");
++        throw new NetworkSettingsError(error instanceof Error ? error.message : "站点设置无效。");
 +      }
 +      return store.serial(async () => {
 +        const current = await snapshot();
@@ -20207,6 +20349,7 @@ index 0000000..be4e03e
 +          revision: randomUUID(),
 +          title,
 +          theme: theme ?? current.theme,
++          brand: brand ?? current.brand,
 +        });
 +        return snapshot();
 +      });
@@ -23517,10 +23660,10 @@ index b0ad50f..bdbda65 100644
    };
 diff --git a/app/utils/site-settings.ts b/app/utils/site-settings.ts
 new file mode 100644
-index 0000000..8141258
+index 0000000..c5f7472
 --- /dev/null
 +++ b/app/utils/site-settings.ts
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,128 @@
 +import { isValidColorScheme, type ColorScheme } from "./color-scheme";
 +
 +export const DEFAULT_THEME = { color: null, mode: "system" } satisfies SiteTheme;
@@ -23577,24 +23720,52 @@ index 0000000..8141258
 +}
 +
 +export const DEFAULT_SITE_TITLE = "连接助手";
++export const SITE_LABEL_MAX_LENGTH = 64;
++
++export interface ConsoleBrand {
++  title: string;
++  subtitle: string;
++}
++
++export const DEFAULT_CONSOLE_BRAND: ConsoleBrand = {
++  title: "560-Mesh",
++  subtitle: "私有组网管理台",
++};
++
 +export function normalizeSiteTitle(input: unknown): string {
-+  if (typeof input !== "string") throw new Error("请填写站点标题。");
++  return normalizeSiteLabel(input, "站点标题", true);
++}
++
++function normalizeSiteLabel(input: unknown, label: string, required: boolean): string {
++  if (typeof input !== "string") throw new Error(`请填写${label}。`);
 +  const title = input.trim().normalize("NFC");
 +  if (
-+    !title ||
-+    Array.from(title).length > 64 ||
-+    // Control characters and bidi overrides are intentionally rejected in a public title.
++    (required && !title) ||
++    Array.from(title).length > SITE_LABEL_MAX_LENGTH ||
 +    // eslint-disable-next-line no-control-regex
 +    /[<>\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/.test(title)
 +  )
-+    throw new Error("站点标题须为 1–64 个字符，不能包含换行、控制字符或 HTML 标记。");
++    throw new Error(
++      `${label}须为 ${required ? 1 : 0}–${SITE_LABEL_MAX_LENGTH} 个字符，不能包含换行、控制字符或 HTML 标记。`,
++    );
 +  return title;
 +}
++
++export function normalizeConsoleBrand(input: unknown): ConsoleBrand {
++  if (!input || typeof input !== "object") throw new Error("管理台标题设置无效。");
++  const { title, subtitle } = input as Record<string, unknown>;
++  return {
++    title: normalizeSiteLabel(title, "管理台标题", true),
++    subtitle: normalizeSiteLabel(subtitle, "管理台副标题", false),
++  };
++}
++
 +export interface SiteSettings {
 +  schema: 1;
 +  revision: string;
 +  title: string;
 +  theme?: SiteTheme;
++  brand?: ConsoleBrand;
 +}
 +export function readSiteSettings(input: unknown): SiteSettings | null {
 +  if (input === null) return null;
@@ -23611,6 +23782,7 @@ index 0000000..8141258
 +    schema: 1,
 +    revision: value.revision,
 +    title: normalizeSiteTitle(value.title),
++    brand: value.brand === undefined ? undefined : normalizeConsoleBrand(value.brand),
 +    theme:
 +      value.theme === undefined
 +        ? undefined
@@ -32696,10 +32868,10 @@ index 0000000..4c87ebc
 +});
 diff --git a/tests/unit/network/site.test.ts b/tests/unit/network/site.test.ts
 new file mode 100644
-index 0000000..eb95d4e
+index 0000000..2d97727
 --- /dev/null
 +++ b/tests/unit/network/site.test.ts
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,96 @@
 +import { mkdtemp, rm } from "node:fs/promises";
 +import { tmpdir } from "node:os";
 +import { join } from "node:path";
@@ -32733,6 +32905,48 @@ index 0000000..eb95d4e
 +    await expect(service.save(request, next.token, "denied")).rejects.toMatchObject({
 +      status: 403,
 +    });
++  } finally {
++    await rm(dir, { recursive: true, force: true });
++  }
++});
++it("saves sidebar branding independently of the public title and theme", async () => {
++  const dir = await mkdtemp(join(tmpdir(), "site-brand-"));
++  try {
++    const store = createPrivateStore(dir);
++    const auth = { require: async () => ({}) as never, can: () => true };
++    await store.write("site-settings.json", {
++      schema: 1,
++      revision: "legacy",
++      title: "公共入口",
++      theme: { color: "#126c59", mode: "dark" },
++    });
++    const service = createSiteService({ store, auth });
++    const request = new Request("https://hs.example.com");
++    expect(await service.consoleBrand()).toEqual({
++      title: "560-Mesh",
++      subtitle: "私有组网管理台",
++    });
++    const brand = { title: "  五洛云组网  ", subtitle: " 运维管理台 " };
++    const saved = await service.save(request, "legacy", "公共入口", { brand });
++    expect(await createSiteService({ store, auth }).consoleBrand()).toEqual({
++      title: "五洛云组网",
++      subtitle: "运维管理台",
++    });
++    expect(await readPublicSiteTitle(dir)).toBe("公共入口");
++    expect(await service.appearance()).toEqual({ color: "#126c59", mode: "dark" });
++    await expect(
++      service.save(request, saved.token, "公共入口", { brand: { ...brand, title: " " } }),
++    ).rejects.toMatchObject({ status: 400 });
++    await expect(
++      service.save(request, saved.token, "公共入口", {
++        brand: { ...brand, subtitle: "字".repeat(65) },
++      }),
++    ).rejects.toMatchObject({ status: 400 });
++    const cleared = await service.save(request, saved.token, "公共入口", {
++      brand: { title: "五洛云组网", subtitle: "" },
++    });
++    await service.save(request, cleared.token, "新的公共入口");
++    expect(await service.consoleBrand()).toEqual({ title: "五洛云组网", subtitle: "" });
 +  } finally {
 +    await rm(dir, { recursive: true, force: true });
 +  }
@@ -33293,14 +33507,15 @@ index 0000000..d14f450
 +  });
 +});
 diff --git a/vite.config.ts b/vite.config.ts
-index c110396..262dc63 100644
+index c110396..bb0c9f2 100644
 --- a/vite.config.ts
 +++ b/vite.config.ts
-@@ -7,12 +7,13 @@ import { defineConfig } from "vite";
+@@ -6,13 +6,14 @@ import tailwindcss from "@tailwindcss/vite";
+ import { defineConfig } from "vite";
  import { parse } from "yaml";
  
- import { headplaneDevServer } from "./runtime/vite-plugin";
 +import { getPlatformPrefix } from "./runtime/platform-prefix";
+ import { headplaneDevServer } from "./runtime/vite-plugin";
  
  const PROD_ENTRY = "./app/server/main.ts";
  const DEV_ENTRY = "./app/server/app.ts";
@@ -33311,6 +33526,32 @@ index c110396..262dc63 100644
  if (PREFIX.endsWith("/")) {
    throw new Error("Prefix must not end with a slash");
  }
+@@ -41,6 +42,17 @@ if (!VERSION) {
+   throw new Error("Unable to determine version");
+ }
+ 
++const meshPackagePath =
++  process.env.MESH_PACKAGE_PATH ?? new URL("../../package.json", import.meta.url);
++const meshPackage = await readFile(meshPackagePath, "utf-8").then(
++  (contents) => JSON.parse(contents) as { name?: string; version?: string },
++  (error) => {
++    if (error.code !== "ENOENT" || process.env.MESH_PACKAGE_PATH) throw error;
++    return null;
++  },
++);
++const meshVersion = meshPackage?.name === "560-mesh" ? (meshPackage.version ?? null) : null;
++
+ // Load the config without any environment variables (not needed here)
+ const config = await readFile("config.example.yaml", "utf-8");
+ const { server } = parse(config);
+@@ -107,6 +119,7 @@ export default defineConfig(({ command }) => {
+     },
+     define: {
+       __VERSION__: JSON.stringify(isNext ? `${VERSION}-next` : VERSION),
++      __MESH_VERSION__: JSON.stringify(meshVersion),
+       __PREFIX__: JSON.stringify(PREFIX),
+     },
+   };
 diff --git a/vitest.config.ts b/vitest.config.ts
 index 3713602..6bc1782 100644
 --- a/vitest.config.ts

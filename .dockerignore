@@ -1,5 +1,6 @@
 **
 !headscale/
+!headscale/package.json
 !headscale/patches/
 !headscale/patches/headplane-560.patch
 !headscale/sources.lock.json
