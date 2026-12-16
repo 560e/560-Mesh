@@ -3,7 +3,7 @@
   <p><strong>在自己的服务器上管理跨网络设备接入、访问权限和子网路由。</strong></p>
   <p>
     <a href="https://github.com/560e/560-Mesh/actions/workflows/ci.yml"><img alt="源码检查" src="https://github.com/560e/560-Mesh/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-    <a href="https://github.com/560e/560-Mesh/releases"><img alt="最新发布版本，含预发布" src="https://img.shields.io/github/v/release/560e/560-Mesh?include_prereleases&amp;label=release&amp;color=215FE5"></a>
+    <a href="https://hub.docker.com/r/zhangxw560/560-mesh/tags"><img alt="Docker Hub 镜像 v1.3.0-dev.5" src="https://img.shields.io/badge/Docker%20Hub-1.3.0--dev.5-215FE5"></a>
     <a href="docs/DEPLOYMENT.md"><img alt="Linux amd64" src="https://img.shields.io/badge/Linux-amd64-215FE5"></a>
     <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-087F6A"></a>
   </p>
@@ -21,7 +21,9 @@
 560-Mesh 基于 Headscale 与 Headplane，提供中文控制台。你可以让家里、办公室和云服务器上的设备加入同一私有网络，从外地访问已批准的内网服务，也可以按用户管理设备之间的访问权限。已有 560 Gateway 的环境可将 Mesh 接入命令导入网关。 [五六零网关](https://github.com/560e/560-Gateway)
 
 > [!NOTE]
-> 当前发布为 **预览版**。首次部署可使用 Docker Hub 镜像，离线环境可下载含镜像、Compose 文件和部署说明的 `v1.3.0-dev.3` 部署包。 [发布与下载](https://github.com/560e/560-Mesh/releases/tag/v1.3.0-dev.3)
+> 当前 Docker Hub 预览版为 **`1.3.0-dev.5`**，可使用 `zhangxw560/560-mesh:1.3.0-dev.5` 固定版本，或使用 `zhangxw560/560-mesh:edge` 跟随预览更新。 [Docker Hub 标签](https://hub.docker.com/r/zhangxw560/560-mesh/tags)
+>
+> 离线部署可下载 `v1.3.0-dev.3` 部署包，其中包含该版本的镜像、Compose 文件和部署说明。 [离线部署包](https://github.com/560e/560-Mesh/releases/tag/v1.3.0-dev.3)
 
 ## 快速开始
 
@@ -57,10 +59,12 @@ docker compose ps -a
 | 你想做什么 | 控制台入口 | 可以完成什么 |
 | --- | --- | --- |
 | 让新设备加入私有网络 | **设备接入** | 创建或复用接入配置，管理预认证密钥，生成客户端命令 |
+| 给设备设置易识别的名称 | **设备工作台** | 在设备菜单里编辑中文别名，卡片和列表均可显示并按别名搜索，保留原设备名和 MagicDNS 域名 |
 | 从外地访问家里或办公室的内网服务 | **设备工作台** | 审批设备通告的子网路由。访问设备启用接受路由后，按访问策略使用已批准的网段 |
 | 通过指定设备访问互联网 | **设备工作台** | 审批出口节点，再在客户端选择该出口 |
 | 管理账号之间的网络访问 | **用户与互通** | 管理设备归属和用户之间的互通策略 |
 | 配置内网域名和中继 | **系统设置** | 管理 MagicDNS、DNS 服务器、官方 DERP 与自建 DERP |
+| 自定义管理台外观 | **系统设置 → 站点外观** | 编辑左上角标题和副标题，选择主题色和默认显示模式，在侧栏底部查看 560-Mesh 版本 |
 | 使用微信登录管理台 | **系统设置 → 登录方式** | 配置兼容的微信 SSO 适配器，绑定已有管理员账号，验证后可切换为仅扫码登录 |
 
 ## 部署与升级
@@ -70,7 +74,21 @@ docker compose ps -a
 | 管理台 `/adminis/` | `127.0.0.1:56011` | `3000` |
 | 下载首页 `/` 与 Headscale 控制服务 | `127.0.0.1:56012` | `8080` |
 
-部署在公网时，由反向代理提供 HTTPS。已有部署升级时，先备份 `config/` 和 `data/`，其中包含数据库及接入密钥的加密材料。使用原 Compose 文件，保留项目名、域名和账号配置。使用 `edge` 的部署可在原目录执行 `docker compose pull` 和 `docker compose up -d`。需要固定版本时可选择已发布的镜像标签或离线部署包。 [备份、迁移与回退](docs/UPGRADE.md)
+部署在公网时，由反向代理提供 HTTPS。
+
+### 更新已有的 Compose 部署
+
+先备份原 Compose 文件、`config/` 和 `data/`。在原部署目录执行以下命令，保留原有项目名、域名、端口和数据挂载。 [备份、迁移与回退](docs/UPGRADE.md)
+
+```bash
+docker pull zhangxw560/560-mesh:edge &&
+docker compose up -d --no-build &&
+docker compose ps -a
+```
+
+如果 Compose 中使用镜像代理，`docker pull` 使用文件里的完整镜像名。如果要固定在本版，把 Compose 的镜像标签和拉取命令都改为 `1.3.0-dev.5`。使用独立 Compose 命令的环境可将 `docker compose` 替换为 `docker-compose`。
+
+升级后检查 `platform` 是否为 `healthy`，并在管理台左下角确认 560-Mesh 版本。
 
 ## 文档导航
 

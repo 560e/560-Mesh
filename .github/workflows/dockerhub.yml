@@ -13,6 +13,11 @@ on:
         required: true
         default: false
         type: boolean
+      publish_edge:
+        description: "Point edge at the published image"
+        required: true
+        default: false
+        type: boolean
   push:
     tags:
       - 'v*'
@@ -73,9 +78,21 @@ jobs:
             org.opencontainers.image.licenses=MIT
           cache-from: type=gha,scope=560-mesh-amd64
           cache-to: type=gha,mode=max,scope=560-mesh-amd64
+      - name: Promote the published image to edge
+        id: edge
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_edge && inputs.image_tag != 'edge' }}
+        env:
+          MESH_IMAGE: '${{ steps.config.outputs.image }}'
+          MESH_IMAGE_DIGEST: '${{ steps.build.outputs.digest }}'
+        run: |
+          docker pull --platform linux/amd64 "$MESH_IMAGE@$MESH_IMAGE_DIGEST"
+          docker buildx imagetools create --prefer-index=false \
+            --tag "$MESH_IMAGE:edge" "$MESH_IMAGE@$MESH_IMAGE_DIGEST"
+          printf 'tag=%s:edge\n' "$MESH_IMAGE" >> "$GITHUB_OUTPUT"
       - name: Publication summary
         env:
           MESH_IMAGE_TAGS: '${{ steps.config.outputs.tags }}'
+          MESH_EDGE_TAG: '${{ steps.edge.outputs.tag }}'
           MESH_IMAGE_DIGEST: '${{ steps.build.outputs.digest }}'
         run: |
           {
@@ -84,6 +101,9 @@ jobs:
             echo "Platform: linux/amd64"
             echo
             printf '%s\n' "$MESH_IMAGE_TAGS"
+            if [ -n "$MESH_EDGE_TAG" ]; then
+              printf '%s\n' "$MESH_EDGE_TAG"
+            fi
             echo
             printf 'Digest: %s\n' "$MESH_IMAGE_DIGEST"
           } >> "$GITHUB_STEP_SUMMARY"

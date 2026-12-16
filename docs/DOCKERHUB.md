@@ -45,7 +45,8 @@ Token只填在GitHub Secret，不发到聊天、不写入YAML，也不放在Vari
 2. 点击Run workflow，选择要构建的分支或标签。
 3. image_tag填写镜像标签，例如edge或1.2.0-dev.3；默认edge。
 4. publish_latest默认不勾选。希望同时更新latest时才勾选。
-5. 点击Run workflow开始构建、登录并推送。
+5. 要把 `edge` 指向同一份镜像，填写版本标签并勾选 `publish_edge`。工作流会先推送并拉取验证该版本，再按镜像摘要更新 `edge`。
+6. 点击Run workflow开始构建、登录并推送。
 
 如果直接将image_tag填写为latest，也必须勾选publish_latest。
 完成后，工作流摘要显示完整镜像名、标签和digest。手动输入的标签只改变镜像标识，不自动修改源码版本文件。
@@ -67,6 +68,7 @@ git push origin v1.2.0-dev.3
 | v1.2.3-rc.1 | 1.2.3-rc.1 |
 | 手动image_tag=edge，不勾选latest | edge |
 | 手动image_tag=edge，勾选latest | edge、latest |
+| 手动image_tag=1.3.0-dev.5，勾选publish_edge | 1.3.0-dev.5、edge |
 
 版本标签采用vX.Y.Z或vX.Y.Z-rc.1等格式，不含+build元数据。预发布不会自动覆盖latest。
 正式版本标签都会更新latest；若需要重新构建旧版本且保留当前latest，应手动运行并不勾选latest。
