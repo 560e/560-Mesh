@@ -1,11 +1,14 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 84c9fcb..f133662 100644
+index 84c9fcb..985205e 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
-@@ -1,5 +1,48 @@
+@@ -1,5 +1,51 @@
  # Next
  
 +## Changes
++
++- 设备工作台支持中文设备别名。卡片优先显示别名，详情同时展示别名与设备名称。
++- 点击设备卡片主体可打开详情，点击复制图标可复制组网 IP。
 +
 +- 新安装默认允许个人和标签设备访问已批准的 IPv4 私有子网，并保留用户设备隔离。升级保留现有访问策略。
 +- 系统设置支持手动配置微信扫码 SSO。客户端密钥与扫码校验令牌加密保存，配置保存后即时生效。
@@ -2038,7 +2041,7 @@ index de88d3a..856b881 100644
            disabled={isDisabled}
            invalid={draft.length > 0 && draftIsInvalid}
 diff --git a/app/components/tooltip.tsx b/app/components/tooltip.tsx
-index 48f6b46..9261460 100644
+index 48f6b46..bb1a4c3 100644
 --- a/app/components/tooltip.tsx
 +++ b/app/components/tooltip.tsx
 @@ -1,6 +1,6 @@
@@ -2055,7 +2058,7 @@ index 48f6b46..9261460 100644
    return (
 -    <BaseTooltip.Root>
 -      <BaseTooltip.Trigger
-+    <UiTooltip>
++    <UiTooltip disableHoverablePopup>
 +      <TooltipTrigger
 +        className="inline-flex items-center justify-center rounded-md"
          delay={0}
@@ -9690,12 +9693,12 @@ index 0000000..7051785
 +}
 diff --git a/app/routes/machines/components/machine-card.tsx b/app/routes/machines/components/machine-card.tsx
 new file mode 100644
-index 0000000..1426806
+index 0000000..034cc9d
 --- /dev/null
 +++ b/app/routes/machines/components/machine-card.tsx
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,123 @@
 +import { Copy, Monitor } from "lucide-react";
-+import type { ComponentProps, PointerEvent } from "react";
++import { type ComponentProps, type PointerEvent, useRef } from "react";
 +import { Link, useSearchParams } from "react-router";
 +
 +import { Badge } from "~/components/ui/badge";
@@ -9730,7 +9733,9 @@ index 0000000..1426806
 +}
 +export default function MachineCard(props: Props) {
 +  const { node, isAgent } = props;
++  const displayName = node.alias ?? node.givenName;
 +  const [searchParams] = useSearchParams();
++  const detailLink = useRef<HTMLAnchorElement>(null);
 +  const detailSearch = new URLSearchParams(searchParams);
 +  detailSearch.set("device", node.id);
 +  return (
@@ -9740,8 +9745,9 @@ index 0000000..1426806
 +      onPointerMove={reflectPointer}
 +    >
 +      <Link
-+        aria-label={`查看 ${node.givenName} 的设备详情`}
-+        className="device-details-link absolute inset-0 z-1 rounded-[inherit]"
++        ref={detailLink}
++        aria-label={`查看 ${displayName} 的设备详情`}
++        className="device-details-link absolute inset-0 z-1 cursor-pointer rounded-[inherit]"
 +        preventScrollReset
 +        to={`?${detailSearch}`}
 +      />
@@ -9749,36 +9755,43 @@ index 0000000..1426806
 +        <span className="device-card-icon" aria-hidden="true">
 +          <Monitor className="size-4" strokeWidth={1.5} />
 +        </span>
-+        <div className="min-w-0 flex-1" title={node.givenName}>
-+          <p className="device-name">{node.givenName}</p>
++        <div className="min-w-0 flex-1" title={displayName}>
++          <p className="device-name">{displayName}</p>
 +          <p className="device-card-os truncate">
 +            {node.hostInfo && `${getOSInfo(node.hostInfo)} · `}
 +            {node.clientVersion ? `客户端 ${node.clientVersion}` : "客户端版本未采集"}
 +          </p>
 +        </div>
-+        <div className="relative z-2">
++        <div className="pointer-events-none relative z-2 [&_button]:pointer-events-auto">
 +          <MenuOptions {...props} compact />
 +        </div>
 +      </CardHeader>
 +      <CardContent className="p-0">
-+        <Button
-+          variant="secondary"
-+          type="button"
-+          className="device-address relative z-2 justify-between"
-+          disabled={!node.ipAddresses[0]}
-+          aria-label={`复制 ${node.givenName} 的 IP 地址`}
-+          onClick={async () =>
-+            toast(
-+              (await copyToClipboard(node.ipAddresses[0] ?? ""))
-+                ? "已复制 IP 地址"
-+                : "复制失败，请手动复制。",
-+            )
-+          }
-+        >
++        <div className="device-address">
 +          <span>{node.ipAddresses[0] ?? "暂无地址"}</span>
-+          <Copy className="size-3.5" />
-+        </Button>
-+        <div className="device-card-tags pointer-events-none relative z-2 mt-1 flex flex-wrap items-center gap-1 empty:hidden [&_button]:pointer-events-auto">
++          {node.ipAddresses[0] && (
++            <Button
++              variant="ghost"
++              size="icon-sm"
++              type="button"
++              className="relative z-2 shrink-0"
++              aria-label={`复制 ${displayName} 的 IP 地址`}
++              onClick={async () =>
++                toast(
++                  (await copyToClipboard(node.ipAddresses[0]))
++                    ? "已复制 IP 地址"
++                    : "复制失败，请手动复制。",
++                )
++              }
++            >
++              <Copy className="size-3.5" />
++            </Button>
++          )}
++        </div>
++        <div
++          className="device-card-tags pointer-events-none relative z-2 mt-1 flex flex-wrap items-center gap-1 empty:hidden [&_button]:pointer-events-auto [&_button]:cursor-pointer"
++          onClick={() => detailLink.current?.click()}
++        >
 +          {mapTagsToComponents(node, uiTagsForNode(node, isAgent))}
 +          {node.tags?.map((tag) => (
 +            <Badge variant="outline" key={tag}>
@@ -9809,10 +9822,10 @@ index 0000000..1426806
 +}
 diff --git a/app/routes/machines/components/machine-details.tsx b/app/routes/machines/components/machine-details.tsx
 new file mode 100644
-index 0000000..881b407
+index 0000000..8bc02da
 --- /dev/null
 +++ b/app/routes/machines/components/machine-details.tsx
-@@ -0,0 +1,80 @@
+@@ -0,0 +1,82 @@
 +import { Dialog } from "@base-ui/react/dialog";
 +import { X } from "lucide-react";
 +
@@ -9849,7 +9862,7 @@ index 0000000..881b407
 +          <header className="mb-3 flex items-start justify-between gap-3">
 +            <div className="min-w-0">
 +              <Dialog.Title className="text-base font-semibold [overflow-wrap:anywhere]">
-+                {node?.givenName ?? "设备详情"}
++                {node?.alias ?? node?.givenName ?? "设备详情"}
 +              </Dialog.Title>
 +              {node && (
 +                <Dialog.Description className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
@@ -9872,6 +9885,8 @@ index 0000000..881b407
 +          {node ? (
 +            <>
 +              <div className="border-border mb-3 min-w-0 rounded-lg border px-2">
++                <Attribute name="设备别名" value={node.alias ?? "未设置"} />
++                <Attribute name="设备名称" value={node.givenName} />
 +                {node.ipAddresses.map((address) => (
 +                  <Attribute key={address} isCopyable name="组网 IP" value={address} />
 +                ))}
@@ -10294,10 +10309,18 @@ index 0000000..66423cb
 +  });
 +}
 diff --git a/app/routes/machines/components/menu.tsx b/app/routes/machines/components/menu.tsx
-index 31e20b6..567942a 100644
+index 31e20b6..0935aba 100644
 --- a/app/routes/machines/components/menu.tsx
 +++ b/app/routes/machines/components/menu.tsx
-@@ -20,6 +20,7 @@ interface MenuProps {
+@@ -8,6 +8,7 @@ import type { User } from "~/types";
+ import cn from "~/utils/cn";
+ import { isNoExpiry, type PopulatedNode } from "~/utils/node-info";
+ 
++import DeviceAlias from "../dialogs/alias";
+ import Delete from "../dialogs/delete";
+ import Expire from "../dialogs/expire";
+ import Move from "../dialogs/move";
+@@ -20,6 +21,7 @@ interface MenuProps {
    users: User[];
    magic?: string;
    isFullButton?: boolean;
@@ -10305,7 +10328,15 @@ index 31e20b6..567942a 100644
    isDisabled?: boolean;
    existingTags?: string[];
    policyTags?: string[];
-@@ -34,6 +35,7 @@ export default function MachineMenu({
+@@ -27,13 +29,14 @@ interface MenuProps {
+   supportsDisablingKeyExpiry: boolean;
+ }
+ 
+-type Modal = "rename" | "expire" | "remove" | "routes" | "move" | "tags" | null;
++type Modal = "alias" | "rename" | "expire" | "remove" | "routes" | "move" | "tags" | null;
+ 
+ export default function MachineMenu({
+   node,
    magic,
    users,
    isFullButton,
@@ -10313,16 +10344,19 @@ index 31e20b6..567942a 100644
    isDisabled,
    existingTags,
    policyTags,
-@@ -45,7 +47,7 @@ export default function MachineMenu({
+@@ -45,7 +48,10 @@ export default function MachineMenu({
    const supportsTailscaleSSH = node.hostInfo?.sshHostKeys && node.hostInfo?.sshHostKeys.length > 0;
  
    return (
 -    <div className="flex items-center justify-end gap-1.5 px-4">
 +    <div className={cn("flex shrink-0 items-center justify-end gap-1.5", !compact && "px-4")}>
++      {modal === "alias" && (
++        <DeviceAlias node={node} setIsOpen={(open) => !open && setModal(null)} />
++      )}
        {modal === "remove" && (
          <Delete
            isOpen={modal === "remove"}
-@@ -129,7 +131,7 @@ export default function MachineMenu({
+@@ -129,7 +135,7 @@ export default function MachineMenu({
              className={cn(
                "py-0.5 rounded-lg",
                "opacity-0 pointer-events-none group-hover:opacity-100",
@@ -10331,11 +10365,11 @@ index 31e20b6..567942a 100644
              )}
              variant="light"
              onClick={() => {
-@@ -146,23 +148,27 @@ export default function MachineMenu({
+@@ -146,23 +152,28 @@ export default function MachineMenu({
        ) : undefined}
        <Menu disabled={isDisabled}>
          <MenuTrigger
-+          aria-label={isFullButton ? undefined : `管理 ${node.givenName}`}
++          aria-label={isFullButton ? undefined : `管理 ${node.alias ?? node.givenName}`}
            className={
              isFullButton
                ? "gap-x-2 rounded-md border border-mist-200 bg-white px-3.5 py-2 text-sm font-medium hover:bg-mist-50 dark:border-mist-700 dark:bg-mist-800/50 dark:hover:bg-mist-700/50"
@@ -10358,11 +10392,12 @@ index 31e20b6..567942a 100644
          </MenuTrigger>
          <MenuContent>
 -          <MenuItem onClick={() => setModal("rename")}>Edit machine name</MenuItem>
++          <MenuItem onClick={() => setModal("alias")}>编辑设备别名</MenuItem>
 +          <MenuItem onClick={() => setModal("rename")}>编辑设备名称</MenuItem>
            {supportsDisablingKeyExpiry && (
              <MenuItem
                onClick={() =>
-@@ -176,22 +182,22 @@ export default function MachineMenu({
+@@ -176,22 +187,22 @@ export default function MachineMenu({
                  )
                }
              >
@@ -10391,6 +10426,67 @@ index 31e20b6..567942a 100644
            </MenuItem>
          </MenuContent>
        </Menu>
+diff --git a/app/routes/machines/dialogs/alias.tsx b/app/routes/machines/dialogs/alias.tsx
+new file mode 100644
+index 0000000..0586369
+--- /dev/null
++++ b/app/routes/machines/dialogs/alias.tsx
+@@ -0,0 +1,55 @@
++import { useEffect } from "react";
++import { useFetcher } from "react-router";
++
++import Dialog, { DialogPanel } from "~/components/dialog";
++import Input from "~/components/input";
++import Title from "~/components/title";
++import { deviceAliasMaxLength } from "~/utils/device-alias";
++import { useLiveData } from "~/utils/live-data";
++import type { PopulatedNode } from "~/utils/node-info";
++
++interface AliasProps {
++  node: PopulatedNode;
++  setIsOpen: (open: boolean) => void;
++}
++
++export default function DeviceAlias({ node, setIsOpen }: AliasProps) {
++  const fetcher = useFetcher<{ success: true } | { success: false; error: string }>();
++  const busy = fetcher.state !== "idle";
++  const error = fetcher.data?.success === false ? fetcher.data.error : undefined;
++  const { resume } = useLiveData();
++
++  useEffect(() => resume, [resume]);
++
++  useEffect(() => {
++    if (!busy && fetcher.data?.success) setIsOpen(false);
++  }, [busy, fetcher.data, setIsOpen]);
++
++  return (
++    <Dialog isOpen onOpenChange={setIsOpen}>
++      <DialogPanel
++        isDisabled={busy}
++        onSubmit={(event) => {
++          event.preventDefault();
++          if (!busy) fetcher.submit(event.currentTarget, { method: "post" });
++        }}
++      >
++        <Title>编辑设备别名</Title>
++        <p className="text-muted-foreground text-sm">设备名称 {node.givenName}</p>
++        <input name="action_id" type="hidden" value="update_alias" />
++        <input name="node_id" type="hidden" value={node.id} />
++        <input name="machine_key" type="hidden" value={node.machineKey} />
++        <Input
++          name="alias"
++          label="设备别名"
++          description="用于管理台展示，支持中文。留空保存可清除别名。"
++          placeholder="例如 北海-玩客云"
++          defaultValue={node.alias ?? ""}
++          maxLength={deviceAliasMaxLength}
++          invalid={Boolean(error)}
++          errorMessage={error}
++        />
++      </DialogPanel>
++    </Dialog>
++  );
++}
 diff --git a/app/routes/machines/dialogs/delete.tsx b/app/routes/machines/dialogs/delete.tsx
 index ffc7b42..7753d30 100644
 --- a/app/routes/machines/dialogs/delete.tsx
@@ -10862,10 +10958,28 @@ index 88413c5..2c154f1 100644
        </DialogPanel>
      </Dialog>
 diff --git a/app/routes/machines/machine-actions.ts b/app/routes/machines/machine-actions.ts
-index 81d2664..3ace68f 100644
+index 81d2664..bb9a3e8 100644
 --- a/app/routes/machines/machine-actions.ts
 +++ b/app/routes/machines/machine-actions.ts
-@@ -19,7 +19,7 @@ export async function machineAction({ request, context }: Route.ActionArgs) {
+@@ -1,9 +1,16 @@
+ import { data, redirect } from "react-router";
+ 
+-import { authContext, headscaleLiveStoreContext, requestApiContext } from "~/server/context";
++import {
++  authContext,
++  dbContext,
++  headscaleLiveStoreContext,
++  requestApiContext,
++} from "~/server/context";
+ import { isDataWithApiError } from "~/server/headscale/api/error-client";
+ import { nodesResource } from "~/server/headscale/live-store";
++import { saveDeviceAlias } from "~/server/web/device-aliases";
+ import { Capabilities } from "~/server/web/roles";
++import { deviceAliasMaxLength, parseDeviceAlias } from "~/utils/device-alias";
+ import { normalizeRegistrationKey } from "~/utils/register-key";
+ 
+ import type { Route } from "./+types/machine";
+@@ -19,7 +26,7 @@ export async function machineAction({ request, context }: Route.ActionArgs) {
  
    const action = formData.get("action_id")?.toString();
    if (!action) {
@@ -10874,7 +10988,7 @@ index 81d2664..3ace68f 100644
        status: 400,
      });
    }
-@@ -27,28 +27,28 @@ export async function machineAction({ request, context }: Route.ActionArgs) {
+@@ -27,28 +34,28 @@ export async function machineAction({ request, context }: Route.ActionArgs) {
    // Fast track register since it doesn't require an existing machine
    if (action === "register") {
      if (!auth.can(principal, Capabilities.write_machines)) {
@@ -10907,7 +11021,7 @@ index 81d2664..3ace68f 100644
          status: 400,
        });
      }
-@@ -61,20 +61,20 @@ export async function machineAction({ request, context }: Route.ActionArgs) {
+@@ -61,29 +68,52 @@ export async function machineAction({ request, context }: Route.ActionArgs) {
    // Check if the user has permission to manage this machine
    const nodeId = formData.get("node_id")?.toString();
    if (!nodeId) {
@@ -10931,7 +11045,31 @@ index 81d2664..3ace68f 100644
        status: 403,
      });
    }
-@@ -83,7 +83,7 @@ export async function machineAction({ request, context }: Route.ActionArgs) {
+ 
+   switch (action) {
++    case "update_alias": {
++      const alias = parseDeviceAlias(formData.get("alias"));
++      if (alias === undefined) {
++        return data(
++          {
++            success: false as const,
++            error: `请输入单行设备别名，最多 ${deviceAliasMaxLength} 个字符。`,
++          },
++          { status: 400 },
++        );
++      }
++
++      if (formData.get("machine_key") !== node.machineKey || !node.machineKey) {
++        return data(
++          { success: false as const, error: "设备身份已变化，请刷新页面后再试。" },
++          { status: 409 },
++        );
++      }
++
++      saveDeviceAlias(context.get(dbContext), node, alias);
++      return { success: true as const, message: alias ? "设备别名已保存" : "设备别名已清空" };
++    }
++
      case "rename": {
        const newName = formData.get("name")?.toString();
        if (!newName) {
@@ -10940,7 +11078,7 @@ index 81d2664..3ace68f 100644
            status: 400,
          });
        }
-@@ -91,14 +91,14 @@ export async function machineAction({ request, context }: Route.ActionArgs) {
+@@ -91,14 +121,14 @@ export async function machineAction({ request, context }: Route.ActionArgs) {
        const name = String(formData.get("name"));
        if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(name.toLowerCase())) {
          throw data(
@@ -10957,7 +11095,7 @@ index 81d2664..3ace68f 100644
      }
  
      case "delete": {
-@@ -110,20 +110,20 @@ export async function machineAction({ request, context }: Route.ActionArgs) {
+@@ -110,20 +140,20 @@ export async function machineAction({ request, context }: Route.ActionArgs) {
      case "expire": {
        await api.nodes.expire(nodeId);
        await headscaleLiveStore.refresh(nodesResource, api);
@@ -10981,7 +11119,7 @@ index 81d2664..3ace68f 100644
            status: 400,
          });
        }
-@@ -135,7 +135,7 @@ export async function machineAction({ request, context }: Route.ActionArgs) {
+@@ -135,7 +165,7 @@ export async function machineAction({ request, context }: Route.ActionArgs) {
          );
  
          await headscaleLiveStore.refresh(nodesResource, api);
@@ -10990,7 +11128,7 @@ index 81d2664..3ace68f 100644
        } catch (error) {
          if (isDataWithApiError(error) && error.data.statusCode === 400) {
            return data(
-@@ -143,7 +143,7 @@ export async function machineAction({ request, context }: Route.ActionArgs) {
+@@ -143,7 +173,7 @@ export async function machineAction({ request, context }: Route.ActionArgs) {
                success: false as const,
                error:
                  extractApiErrorMessage(error.data) ??
@@ -10999,7 +11137,7 @@ index 81d2664..3ace68f 100644
              },
              { status: 400 },
            );
-@@ -154,24 +154,24 @@ export async function machineAction({ request, context }: Route.ActionArgs) {
+@@ -154,24 +184,24 @@ export async function machineAction({ request, context }: Route.ActionArgs) {
      }
  
      case "update_routes": {
@@ -11028,7 +11166,7 @@ index 81d2664..3ace68f 100644
            status: 400,
          });
        }
-@@ -199,31 +199,41 @@ export async function machineAction({ request, context }: Route.ActionArgs) {
+@@ -199,31 +229,41 @@ export async function machineAction({ request, context }: Route.ActionArgs) {
          }
        }
  
@@ -11499,10 +11637,10 @@ index 5305ef6..9163f12 100644
 -  return "—";
 -}
 diff --git a/app/routes/machines/overview.tsx b/app/routes/machines/overview.tsx
-index 3850c2a..917e7cd 100644
+index 3850c2a..1719a62 100644
 --- a/app/routes/machines/overview.tsx
 +++ b/app/routes/machines/overview.tsx
-@@ -1,12 +1,17 @@
+@@ -1,25 +1,35 @@
 -import { ChevronDown, ChevronUp, Info, X } from "lucide-react";
 +import { Monitor, Plus, ChevronDown, X } from "lucide-react";
  import { useMemo, useState } from "react";
@@ -11523,22 +11661,25 @@ index 3850c2a..917e7cd 100644
  import {
    agentsContext,
    appConfigContext,
-@@ -15,11 +20,14 @@ import {
+   authContext,
++  dbContext,
+   headscaleConfigContext,
    headscaleContext,
    headscaleLiveStoreContext,
    requestApiContext,
 +  sharingContext,
  } from "~/server/context";
- import { nodesResource, usersResource } from "~/server/headscale/live-store";
 +import { readClientVersions } from "~/server/headscale/client-versions";
+ import { nodesResource, usersResource } from "~/server/headscale/live-store";
  import { isUserPrincipal } from "~/server/web/auth";
++import { readDeviceAliases } from "~/server/web/device-aliases";
  import { Capabilities } from "~/server/web/roles";
  import cn from "~/utils/cn";
 +import { groupDevicesByStatus, isDeviceOnline } from "~/utils/device-groups";
  import {
    extractTagOwnerTags,
    mapNodes,
-@@ -28,8 +36,9 @@ import {
+@@ -28,8 +38,9 @@ import {
  } from "~/utils/node-info";
  
  import type { Route } from "./+types/overview";
@@ -11549,7 +11690,7 @@ index 3850c2a..917e7cd 100644
  import NewMachine from "./dialogs/new";
  import { useMachineFilterParams } from "./hooks/use-machine-filter-params";
  import { machineAction } from "./machine-actions";
-@@ -46,9 +55,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
+@@ -46,9 +57,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
    const principal = await auth.require(request);
  
    if (!auth.can(principal, Capabilities.read_machines)) {
@@ -11560,7 +11701,7 @@ index 3850c2a..917e7cd 100644
    }
  
    const writablePermission = auth.can(principal, Capabilities.write_machines);
-@@ -64,18 +71,31 @@ export async function loader({ request, context }: Route.LoaderArgs) {
+@@ -64,18 +73,35 @@ export async function loader({ request, context }: Route.LoaderArgs) {
    const magic = headscaleConfig.getMagicDNSBaseDomain();
  
    const agents = agentsFeature.state === "enabled" ? agentsFeature.value : undefined;
@@ -11574,7 +11715,11 @@ index 3850c2a..917e7cd 100644
    const policy = policyResult.status === "fulfilled" ? policyResult.value.policy : undefined;
 -  const populatedNodes = mapNodes(nodes, stats);
 +  const versions = versionsResult.status === "fulfilled" ? versionsResult.value : undefined;
-+  const populatedNodes = mapNodes(nodes, stats, versions);
++  const aliases = readDeviceAliases(context.get(dbContext), nodes);
++  const populatedNodes = mapNodes(nodes, stats, versions).map((node) => ({
++    ...node,
++    alias: aliases.get(node.id),
++  }));
 +  const deviceId = new URL(request.url).searchParams.get("device");
 +  const selectedNode = nodes.find((node) => node.id === deviceId);
    const supportsNodeOwnerChange = !headscale.capabilities.nodeOwnerIsImmutable;
@@ -11594,7 +11739,7 @@ index 3850c2a..917e7cd 100644
      agent: agentSync
        ? {
            syncedAt: agentSync.syncedAt?.toISOString() ?? null,
-@@ -95,6 +115,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
+@@ -95,6 +121,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
      server: config.headscale.url,
      supportsNodeOwnerChange: supportsNodeOwnerChange,
      supportsDisablingKeyExpiry: supportsDisablingKeyExpiry,
@@ -11602,7 +11747,7 @@ index 3850c2a..917e7cd 100644
      users,
      writable: writablePermission,
    };
-@@ -102,11 +123,9 @@ export async function loader({ request, context }: Route.LoaderArgs) {
+@@ -102,11 +129,9 @@ export async function loader({ request, context }: Route.LoaderArgs) {
  
  export const action = machineAction;
  
@@ -11616,7 +11761,7 @@ index 3850c2a..917e7cd 100644
    expired: (n) => n.expired,
  };
  
-@@ -118,11 +137,23 @@ const ROUTE_MATCH: Record<string, (n: PopulatedNode) => boolean> = {
+@@ -118,11 +143,23 @@ const ROUTE_MATCH: Record<string, (n: PopulatedNode) => boolean> = {
  };
  
  export default function Page({ loaderData }: Route.ComponentProps) {
@@ -11642,7 +11787,7 @@ index 3850c2a..917e7cd 100644
    const { filterUser, filterTag, filterStatus, filterRoute, hasActiveFilters } =
      useMachineFilterParams();
  
-@@ -144,341 +175,256 @@ export default function Page({ loaderData }: Route.ComponentProps) {
+@@ -144,341 +181,257 @@ export default function Page({ loaderData }: Route.ComponentProps) {
      });
    };
  
@@ -11745,6 +11890,7 @@ index 3850c2a..917e7cd 100644
 +        (node) =>
 +          (!query ||
 +            node.givenName.toLowerCase().includes(query) ||
++            node.alias?.toLowerCase().includes(query) ||
 +            node.user?.name.toLowerCase().includes(query) ||
 +            node.user?.displayName?.toLowerCase().includes(query) ||
 +            node.ipAddresses.some((ip) => ip.toLowerCase().includes(query))) &&
@@ -17671,18 +17817,36 @@ index 54734e3..bc69b86 100644
        postLogoutRedirectUri: config.oidc.post_logout_redirect_uri,
      }),
 diff --git a/app/server/db/schema.ts b/app/server/db/schema.ts
-index 80efed8..fd52666 100644
+index 80efed8..9143557 100644
 --- a/app/server/db/schema.ts
 +++ b/app/server/db/schema.ts
 @@ -1,6 +1,7 @@
- import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
++import { integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
  
  import { HostInfo } from "~/types";
 +import type { EnrollmentOptions } from "~/types/Enrollment";
  
  export const hostInfo = sqliteTable("host_info", {
    host_id: text("host_id").primaryKey(),
-@@ -32,14 +33,78 @@ export type HeadplaneUserInsert = typeof users.$inferInsert;
+@@ -11,6 +12,16 @@ export const hostInfo = sqliteTable("host_info", {
+ export type HostInfoRecord = typeof hostInfo.$inferSelect;
+ export type HostInfoInsert = typeof hostInfo.$inferInsert;
+ 
++export const deviceAliases = sqliteTable(
++  "device_aliases",
++  {
++    nodeId: text("node_id").notNull(),
++    machineKey: text("machine_key").notNull(),
++    alias: text("alias").notNull(),
++  },
++  (table) => [primaryKey({ columns: [table.nodeId, table.machineKey] })],
++);
++
+ export const users = sqliteTable("users", {
+   id: text("id").primaryKey(),
+   sub: text("sub").notNull().unique(),
+@@ -32,14 +43,78 @@ export type HeadplaneUserInsert = typeof users.$inferInsert;
  
  export const authSessions = sqliteTable("auth_sessions", {
    id: text("id").primaryKey(),
@@ -20794,6 +20958,49 @@ index 910675b..356ab70 100644
      destroySession,
      findOrCreateUser,
      linkHeadscaleUser,
+diff --git a/app/server/web/device-aliases.ts b/app/server/web/device-aliases.ts
+new file mode 100644
+index 0000000..a434790
+--- /dev/null
++++ b/app/server/web/device-aliases.ts
+@@ -0,0 +1,37 @@
++import { and, eq } from "drizzle-orm";
++import type { NodeSQLiteDatabase } from "drizzle-orm/node-sqlite";
++
++import type { Machine } from "~/types";
++
++import { deviceAliases } from "../db/schema";
++
++type DeviceIdentity = Pick<Machine, "id" | "machineKey">;
++
++export function readDeviceAliases(db: NodeSQLiteDatabase, nodes: DeviceIdentity[]) {
++  const currentKeys = new Map(nodes.map((node) => [node.id, node.machineKey]));
++  const aliases = new Map<string, string>();
++  for (const row of db.select().from(deviceAliases).all()) {
++    if (currentKeys.get(row.nodeId) === row.machineKey) {
++      aliases.set(row.nodeId, row.alias);
++    }
++  }
++  return aliases;
++}
++
++export function saveDeviceAlias(db: NodeSQLiteDatabase, node: DeviceIdentity, alias: string) {
++  const { id: nodeId, machineKey } = node;
++  if (alias === "") {
++    db.delete(deviceAliases)
++      .where(and(eq(deviceAliases.nodeId, nodeId), eq(deviceAliases.machineKey, machineKey)))
++      .run();
++    return;
++  }
++
++  db.insert(deviceAliases)
++    .values({ nodeId, machineKey, alias })
++    .onConflictDoUpdate({
++      target: [deviceAliases.nodeId, deviceAliases.machineKey],
++      set: { alias },
++    })
++    .run();
++}
 diff --git a/app/server/web/local-auth.ts b/app/server/web/local-auth.ts
 new file mode 100644
 index 0000000..76e8e91
@@ -21305,7 +21512,7 @@ index 0000000..26adab5
 +  );
 +}
 diff --git a/app/tailwind.css b/app/tailwind.css
-index fcafb77..e44b984 100644
+index fcafb77..beca286 100644
 --- a/app/tailwind.css
 +++ b/app/tailwind.css
 @@ -1,6 +1,8 @@
@@ -22071,7 +22278,7 @@ index fcafb77..e44b984 100644
 +  }
 +  .device-card:has(.device-details-link:hover) .device-name { color: var(--mesh-accent); }
 +  .device-address {
-+    @apply flex h-7 min-h-7 w-full items-center justify-between gap-2 rounded-md px-2 py-0 text-left font-mono text-xs;
++    @apply flex h-7 min-h-7 w-full items-center justify-between gap-2 rounded-md py-0 pl-2 pr-0.5 text-left font-mono text-xs;
 +    background: color-mix(in oklab, var(--mesh-subtle) 82%, transparent);
 +    color: var(--mesh-heading);
 +  }
@@ -22664,6 +22871,22 @@ index 0000000..fddfd63
 +  }
 +  return { regions };
 +}
+diff --git a/app/utils/device-alias.ts b/app/utils/device-alias.ts
+new file mode 100644
+index 0000000..c1b0638
+--- /dev/null
++++ b/app/utils/device-alias.ts
+@@ -0,0 +1,10 @@
++export const deviceAliasMaxLength = 64;
++
++export function parseDeviceAlias(value: FormDataEntryValue | null) {
++  if (typeof value !== "string" || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(value)) {
++    return;
++  }
++
++  const alias = value.trim();
++  return alias.length <= deviceAliasMaxLength ? alias : undefined;
++}
 diff --git a/app/utils/device-groups.ts b/app/utils/device-groups.ts
 new file mode 100644
 index 0000000..1bb9637
@@ -23137,22 +23360,23 @@ index 7467657..37796f5 100644
    };
  }
 diff --git a/app/utils/node-info.ts b/app/utils/node-info.ts
-index 977c948..abebfb5 100644
+index 977c948..e02d41d 100644
 --- a/app/utils/node-info.ts
 +++ b/app/utils/node-info.ts
-@@ -1,8 +1,11 @@
+@@ -1,8 +1,12 @@
  import { HostInfo, Machine } from "~/types";
  
 +import { formatClientVersion } from "./host-info";
 +
  export interface PopulatedNode extends Machine {
++  alias?: string;
    routes: string[];
    hostInfo?: HostInfo;
 +  clientVersion?: string;
    expired: boolean;
    customRouting: {
      exitRoutes: string[];
-@@ -20,6 +23,7 @@ export function isNoExpiry(expiry: string | null | undefined): boolean {
+@@ -20,6 +24,7 @@ export function isNoExpiry(expiry: string | null | undefined): boolean {
  export function mapNodes(
    nodes: Machine[],
    stats?: Record<string, HostInfo> | undefined,
@@ -23160,7 +23384,7 @@ index 977c948..abebfb5 100644
  ): PopulatedNode[] {
    return nodes.map((node) => {
      const customRouting = {
-@@ -39,6 +43,7 @@ export function mapNodes(
+@@ -39,6 +44,7 @@ export function mapNodes(
        ...node,
        routes: Array.from(new Set(node.availableRoutes)),
        hostInfo: stats?.[node.nodeKey],
@@ -25155,6 +25379,18 @@ index 0000000..9225838
 +  `id` integer PRIMARY KEY CHECK (`id` = 1),
 +  `revision` text NOT NULL,
 +  `sealed_config` text
++);
+diff --git a/drizzle/20261216000000_device_aliases/migration.sql b/drizzle/20261216000000_device_aliases/migration.sql
+new file mode 100644
+index 0000000..c1a1df6
+--- /dev/null
++++ b/drizzle/20261216000000_device_aliases/migration.sql
+@@ -0,0 +1,6 @@
++CREATE TABLE `device_aliases` (
++  `node_id` text NOT NULL,
++  `machine_key` text NOT NULL,
++  `alias` text NOT NULL,
++  PRIMARY KEY (`node_id`, `machine_key`)
 +);
 diff --git a/package.json b/package.json
 index 81124df..a04aba6 100644
@@ -30842,6 +31078,93 @@ index a4c7289..a6bc889 100644
    test("0.27.1 lacks every 0.28-gated capability", () => {
      const caps = capabilitiesFor(parseServerVersion("0.27.1"));
      expect(caps.preAuthKeysHaveStableIds).toBe(false);
+diff --git a/tests/unit/machines/device-alias.test.ts b/tests/unit/machines/device-alias.test.ts
+new file mode 100644
+index 0000000..55f3c3f
+--- /dev/null
++++ b/tests/unit/machines/device-alias.test.ts
+@@ -0,0 +1,81 @@
++import { DatabaseSync } from "node:sqlite";
++
++import { drizzle } from "drizzle-orm/node-sqlite";
++import { migrate } from "drizzle-orm/node-sqlite/migrator";
++import { test, expect, vi } from "vitest";
++
++import { machineAction } from "~/routes/machines/machine-actions";
++import {
++  authContext,
++  dbContext,
++  headscaleLiveStoreContext,
++  requestApiContext,
++} from "~/server/context";
++import { readDeviceAliases } from "~/server/web/device-aliases";
++
++const node = { id: "12", machineKey: "mkey:fixture", givenName: "onecloud" };
++
++function fixture() {
++  const sqlite = new DatabaseSync(":memory:");
++  const db = drizzle({ client: sqlite });
++  migrate(db, { migrationsFolder: "./drizzle" });
++  const rename = vi.fn();
++
++  function edit(alias: string, writable = true, machineKey = node.machineKey) {
++    const request = new Request("https://mesh.example/adminis/machines", {
++      method: "POST",
++      body: new URLSearchParams({
++        action_id: "update_alias",
++        node_id: node.id,
++        machine_key: machineKey,
++        alias,
++      }),
++    });
++    const values = new Map<unknown, unknown>([
++      [authContext, { canManageNode: () => writable }],
++      [headscaleLiveStoreContext, {}],
++      [
++        requestApiContext,
++        async () => ({ principal: {}, api: { nodes: { get: () => node, rename } } }),
++      ],
++      [dbContext, db],
++    ]);
++    return machineAction({ request, context: values } as unknown as Parameters<
++      typeof machineAction
++    >[0]);
++  }
++
++  return { db, edit, rename, close: () => sqlite.close() };
++}
++
++test("saves and clears a Chinese alias independently of the device name", async () => {
++  const { db, edit, rename, close } = fixture();
++  try {
++    expect(readDeviceAliases(db, [node]).size).toBe(0);
++    await expect(edit("  北海-玩客云  ")).resolves.toMatchObject({ success: true });
++    await expect(edit("北海机房")).resolves.toMatchObject({ success: true });
++    expect(readDeviceAliases(db, [node]).get(node.id)).toBe("北海机房");
++    expect(readDeviceAliases(db, [{ ...node, machineKey: "mkey:replacement" }]).size).toBe(0);
++
++    await expect(edit("  ")).resolves.toMatchObject({ success: true });
++    expect(readDeviceAliases(db, [node]).size).toBe(0);
++    expect(rename).not.toHaveBeenCalled();
++  } finally {
++    close();
++  }
++});
++
++test("rejects invalid values, stale device forms and edits without permission", async () => {
++  const { db, edit, close } = fixture();
++  try {
++    await expect(edit("北".repeat(65))).resolves.toMatchObject({ init: { status: 400 } });
++    await expect(edit("北海\n玩客云")).resolves.toMatchObject({ init: { status: 400 } });
++    await expect(edit("北海", true, "mkey:stale")).resolves.toMatchObject({
++      init: { status: 409 },
++    });
++    await expect(edit("北海", false)).rejects.toMatchObject({ init: { status: 403 } });
++    expect(readDeviceAliases(db, [node]).size).toBe(0);
++  } finally {
++    close();
++  }
++});
 diff --git a/tests/unit/network/actions.test.ts b/tests/unit/network/actions.test.ts
 new file mode 100644
 index 0000000..af13c3e
